@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: Knowledge-Hub
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/hyeon_knowledge_hub
+    username: root
+    password: 1234
+
+server:
+  port: 8123
+  servlet:
+    context-path: /api
+
+# springdoc-openapi
+springdoc:
+  group-configs:
+    - group: 'default'
+      packages-to-scan: org.example.knowledgehub.controller
+
+# knife4j
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+mybatis-plus:
+  configuration:
+    # 开启 下划线--驼峰命名 自动映射
+    map-underscore-to-camel-case: true
+    # 开发环境打印SQL日志 （控制台能看到执行的sql语句）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      # 全局逻辑删除配置
+      logic-delete-field: isDelete
+      logic-delete-value: 1
+      logic-not-delete-value: 0

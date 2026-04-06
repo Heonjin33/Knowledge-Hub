@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.example.knowledgehub.mapper.UserMapper">
+
+    <resultMap id="BaseResultMap" type="org.example.knowledgehub.model.entity.User">
+            <id property="id" column="id" />
+            <result property="account" column="account" />
+            <result property="password" column="password" />
+            <result property="nickname" column="nickname" />
+            <result property="phone" column="phone" />
+            <result property="email" column="email" />
+            <result property="avatar" column="avatar" />
+            <result property="gender" column="gender" />
+            <result property="status" column="status" />
+            <result property="role" column="role" />
+            <result property="vip_open_time" column="vip_open_time" />
+            <result property="vip_expire_time" column="vip_expire_time" />
+            <result property="vip_level" column="vip_level" />
+            <result property="is_delete" column="is_delete" />
+            <result property="create_time" column="create_time" />
+            <result property="update_time" column="update_time" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,account,password,nickname,phone,email,
+        avatar,gender,status,role,vip_open_time,
+        vip_expire_time,vip_level,is_delete,create_time,update_time
+    </sql>
+</mapper>
