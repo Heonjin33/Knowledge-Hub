@@ -1,11 +1,13 @@
 spring:
   application:
-    name: Knowledge-Hub
+    name: knowledge-hub
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/hyeon_knowledge_hub
+    url: jdbc:mysql://localhost:3306/knowledge_hub
     username: root
     password: 1234
+  profiles:
+    active: local
 
 server:
   port: 8123

@@ -9,8 +9,12 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
 @SpringBootApplication
 @MapperScan("org.example.knowledgehub.mapper")
 public class KnowledgeHubApplication {
-
+    
     public static void main(String[] args) {
+        System.setProperty(
+            "langchain4j.http.clientBuilderFactory",
+            "dev.langchain4j.http.client.spring.restclient.SpringRestClientBuilderFactory"
+        );
         SpringApplication.run(KnowledgeHubApplication.class, args);
     }
 

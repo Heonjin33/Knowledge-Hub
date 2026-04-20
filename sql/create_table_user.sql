@@ -3,13 +3,13 @@
 -- 存储用户基础信息、角色、VIP信息，支持逻辑删除
 -- 引擎：InnoDB 字符集：utf8mb4（支持emoji） 排序规则：utf8mb4_unicode_ci
 -- ----------------------------
-USE hyeon_knowledge_hub;
+USE knowledge_hub;
 CREATE TABLE `user` (
                         `id`              BIGINT UNSIGNED    NOT NULL AUTO_INCREMENT COMMENT '用户唯一标识（主键自增）',
                         `account`         VARCHAR(50)        NOT NULL COMMENT '用户账号（唯一）',
                         `password`        VARCHAR(100)       NOT NULL COMMENT '用户密码（加密存储）',
                         `nickname`        VARCHAR(50)        DEFAULT NULL COMMENT '用户昵称',
-                        `phone`           CHAR(11)           NOT NULL COMMENT '手机号（11位，唯一）',
+                        `phone`           CHAR(11)           DEFAULT NULL COMMENT '手机号（11位，唯一）',
                         `email`           VARCHAR(100)       DEFAULT NULL COMMENT '邮箱（唯一）',
                         `avatar`          VARCHAR(255)       DEFAULT NULL COMMENT '用户头像URL',
                         `gender`          TINYINT UNSIGNED   DEFAULT '0' COMMENT '性别：0-未知 1-男 2-女',
