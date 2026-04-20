@@ -33,5 +33,5 @@ build/
 .vscode/
 
 ### CUSTOM ###
-application-local.yml
+src/main/resources/application-local.yml
 
