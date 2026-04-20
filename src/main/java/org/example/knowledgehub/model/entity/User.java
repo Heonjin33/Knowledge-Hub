@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.time.LocalDateTime;
-import java.util.Date;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -53,6 +52,11 @@ public class User {
      * 邮箱（唯一）
      */
     private String email;
+
+    /**
+     * 邮箱是否已验证：0-未验证 1-已验证
+     */
+    private Integer emailVerified;
 
     /**
      * 用户头像URL

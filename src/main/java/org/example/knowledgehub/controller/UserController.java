@@ -8,8 +8,9 @@ import org.example.knowledgehub.common.ResultUtils;
 import org.example.knowledgehub.constant.UserConstant;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
+import org.example.knowledgehub.model.dto.user.AccountLoginRequest;
+import org.example.knowledgehub.model.dto.user.EmailLoginRequest;
 import org.example.knowledgehub.model.dto.user.UserAddRequest;
-import org.example.knowledgehub.model.dto.user.UserLoginRequest;
 import org.example.knowledgehub.model.dto.user.UserRegisterRequest;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.model.vo.user.LoginUserVO;
@@ -17,9 +18,6 @@ import org.example.knowledgehub.service.UserService;
 import org.example.knowledgehub.utils.PasswordUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
-
-import javax.xml.transform.Result;
-import java.net.http.HttpRequest;
 
 @RestController
 @RequestMapping("/user")
@@ -34,26 +32,41 @@ public class UserController {
      * @return 返回用户ID
      */
     @PostMapping("/register")
-    public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest){
+    public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest userRegisterRequest) {
         ThrowUtils.throwIf(userRegisterRequest == null, ErrorCode.PARAMS_ERROR);
         String account = userRegisterRequest.getUserAccount();
         String password = userRegisterRequest.getUserPassword();
         String checkedPassword = userRegisterRequest.getCheckPassword();
-        long userId = userService.userRegister(account, password, checkedPassword);
+        String email = userRegisterRequest.getEmail();
+        String code = userRegisterRequest.getCode();
+        long userId = userService.userRegister(account, password, checkedPassword, email, code);
         return ResultUtils.success(userId);
     }
 
     /**
-     * 用户登录
+     * 用户登录（账号 + 密码）
      */
-    @PostMapping("/login")
-    public BaseResponse<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest,
-                                               HttpServletRequest httpServletRequest){
-        ThrowUtils.throwIf(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
-        String account = userLoginRequest.getUserAccount();
-        String password = userLoginRequest.getUserPassword();
+    @PostMapping("/loginByAccount")
+    public BaseResponse<LoginUserVO> userLogin(@RequestBody AccountLoginRequest accountLoginRequest,
+                                                 HttpServletRequest httpServletRequest) {
+        ThrowUtils.throwIf(accountLoginRequest == null, ErrorCode.PARAMS_ERROR);
+        String account = accountLoginRequest.getUserAccount();
+        String password = accountLoginRequest.getUserPassword();
         LoginUserVO loginUserVO = userService.userLogin(account, password, httpServletRequest);
-               return ResultUtils.success(loginUserVO);
+        return ResultUtils.success(loginUserVO);
+    }
+
+    /**
+     * 用户登录（邮箱 + 验证码）
+     */
+    @PostMapping("/loginByEmail")
+    public BaseResponse<LoginUserVO> userLoginByEmail(@RequestBody EmailLoginRequest emailLoginRequest,
+                                                       HttpServletRequest httpServletRequest) {
+        ThrowUtils.throwIf(emailLoginRequest == null, ErrorCode.PARAMS_ERROR);
+        String email = emailLoginRequest.getEmail();
+        String code = emailLoginRequest.getCode();
+        LoginUserVO loginUserVO = userService.userLoginByEmail(email, code, httpServletRequest);
+        return ResultUtils.success(loginUserVO);
     }
 
     /**

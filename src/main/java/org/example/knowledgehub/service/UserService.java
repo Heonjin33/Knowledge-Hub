@@ -21,9 +21,45 @@ public interface UserService extends IService<User> {
      * @param account   用户账号
      * @param password  用户密码
      * @param checkedPassword   确认密码
+     * @param email     邮箱
+     * @param code      验证码
      * @return  新用户 id
      */
-    long userRegister(String account, String password, String checkedPassword);
+    long userRegister(String account, String password, String checkedPassword, String email, String code);
+
+    /**
+     * 发送邮箱验证码
+     * @param email  目标邮箱
+     * @param type   验证码类型：register / login / bind
+     */
+    void sendEmailCode(String email, String type);
+
+    /**
+     * 校验邮箱验证码
+     * @param email  邮箱
+     * @param code   验证码
+     * @param type   类型
+     * @return  验证通过返回 true
+     */
+    boolean verifyEmailCode(String email, String code, String type);
+
+    /**
+     * 账号 + 密码登录
+     * @param account   用户账号
+     * @param password  密码
+     * @param httpServletRequest 请求
+     * @return 脱敏后的用户信息
+     */
+    LoginUserVO userLogin(String account, String password, HttpServletRequest httpServletRequest);
+
+    /**
+     * 邮箱 + 验证码登录
+     * @param email     邮箱
+     * @param code      验证码
+     * @param httpServletRequest 请求
+     * @return 脱敏后的用户信息
+     */
+    LoginUserVO userLoginByEmail(String email, String code, HttpServletRequest httpServletRequest);
 
     /**
      * 获取当前登录用户
@@ -36,14 +72,6 @@ public interface UserService extends IService<User> {
     boolean userLogout(HttpServletRequest httpServletRequest);
 
     // ===================各类用户数据脱敏===================
-    /**
-     *
-     * @param account 用户账户
-     * @param password 密码
-     * @param httpServletRequest 请求
-     * @return 返回脱敏后的用户信息
-     */
-    LoginUserVO userLogin(String account, String password, HttpServletRequest httpServletRequest);
 
     /**
      * 返回脱敏信息

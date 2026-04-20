@@ -4,13 +4,16 @@ import lombok.Data;
 
 import java.io.Serializable;
 
+/**
+ * 账号 + 密码登录请求
+ */
 @Data
-public class UserLoginRequest implements Serializable {
+public class AccountLoginRequest implements Serializable {
 
-    private static final long serialVersionUID = 3191241716373120793L;
+    private static final long serialVersionUID = 1L;
 
     /**
-     * 账号
+     * 用户账号
      */
     private String userAccount;
 

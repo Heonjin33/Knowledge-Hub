@@ -34,6 +34,11 @@ public class LoginUserVO implements Serializable {
     private String role;
 
     /**
+     * 邮箱是否已验证：0-未验证 1-已验证
+     */
+    private Integer emailVerified;
+
+    /**
      * 创建时间
      */
     private LocalDateTime createTime;
