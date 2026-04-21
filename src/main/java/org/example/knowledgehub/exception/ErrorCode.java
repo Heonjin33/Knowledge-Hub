@@ -22,7 +22,12 @@ public enum ErrorCode {
     EMAIL_CODE_EXPIRED(40014, "验证码已过期，请重新获取"),
     EMAIL_CODE_ERROR(40015, "验证码错误"),
     EMAIL_CODE_USED(40016, "验证码已被使用"),
-    EMAIL_SEND_FAILED(50010, "邮件发送失败，请稍后重试");
+    EMAIL_SEND_FAILED(50010, "邮件发送失败，请稍后重试"),
+
+    // 文件上传相关
+    FILE_UPLOAD_ERROR(50020, "文件上传失败，请稍后重试"),
+    FILE_TYPE_NOT_ALLOWED(40020, "不支持的文件格式"),
+    FILE_SIZE_EXCEED(40021, "文件大小超出限制");
 
     /**
      * 状态码

@@ -3,9 +3,11 @@ package org.example.knowledgehub.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
+import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
 import org.example.knowledgehub.model.entity.User;
 import com.baomidou.mybatisplus.extension.service.IService;
 import org.example.knowledgehub.model.vo.user.LoginUserVO;
+import org.example.knowledgehub.model.vo.user.UserInformationVO;
 import org.example.knowledgehub.model.vo.user.UserVO;
 import java.util.List;
 
@@ -94,4 +96,21 @@ public interface UserService extends IService<User> {
      * 构造 QueryWrapper 对象
      */
     QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest);
+
+    /**
+     * 获取当前登录用户的完整个人信息（用于回填修改页面）
+     *
+     * @param httpServletRequest 请求
+     * @return 脱敏后的用户完整信息
+     */
+    UserInformationVO getUserProfile(HttpServletRequest httpServletRequest);
+
+    /**
+     * 更新用户个人信息（昵称 / 手机号 / 性别，不含头像与密码）
+     *
+     * @param request           更新请求（不含 id，id 从当前登录态获取）
+     * @param httpServletRequest 请求
+     * @return 脱敏后的用户完整信息
+     */
+    UserInformationVO userUpdateProfile(UserUpdateProfileRequest request, HttpServletRequest httpServletRequest);
 }

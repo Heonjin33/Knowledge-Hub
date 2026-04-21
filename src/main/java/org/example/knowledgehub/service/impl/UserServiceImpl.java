@@ -13,10 +13,12 @@ import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.mapper.EmailVerificationMapper;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
+import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
 import org.example.knowledgehub.model.entity.EmailVerification;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.model.enums.UserRoleEnum;
 import org.example.knowledgehub.model.vo.user.LoginUserVO;
+import org.example.knowledgehub.model.vo.user.UserInformationVO;
 import org.example.knowledgehub.model.vo.user.UserVO;
 import org.example.knowledgehub.service.EmailService;
 import org.example.knowledgehub.service.UserService;
@@ -396,7 +398,77 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         return queryWrapper;
     }
 
+    /**
+     * 获取当前登录用户的完整个人信息（用于回填修改页面）
+     */
+    @Override
+    public UserInformationVO getUserProfile(HttpServletRequest httpServletRequest) {
+        User loginUser = getLoginUser(httpServletRequest);
+        UserInformationVO vo = new UserInformationVO();
+        BeanUtils.copyProperties(loginUser, vo);
+        return vo;
+    }
 
+    /**
+     * 更新用户个人信息（昵称 / 手机号 / 性别，不含头像与密码）
+     */
+    @Override
+    public UserInformationVO userUpdateProfile(UserUpdateProfileRequest request, HttpServletRequest httpServletRequest) {
+        // 1. 获取当前登录用户
+        User loginUser = getLoginUser(httpServletRequest);
+
+        // 2. 构造更新对象，只更新非空字段（昵称、手机号、性别）
+        User updateUser = new User();
+        updateUser.setId(loginUser.getId());
+
+        boolean hasUpdate = false;
+
+        if (StrUtil.isNotBlank(request.getNickname())) {
+            updateUser.setNickname(request.getNickname());
+            hasUpdate = true;
+        }
+        if (StrUtil.isNotBlank(request.getPhone())) {
+            // 手机号格式校验
+            if (!request.getPhone().matches("^1[3-9]\\d{9}$")) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "手机号格式不正确");
+            }
+            // 检查手机号是否已被其他用户占用
+            QueryWrapper<User> phoneQuery = new QueryWrapper<>();
+            phoneQuery.eq("phone", request.getPhone()).ne("id", loginUser.getId());
+            long count = this.baseMapper.selectCount(phoneQuery);
+            if (count > 0) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "该手机号已被其他用户绑定");
+            }
+            updateUser.setPhone(request.getPhone());
+            hasUpdate = true;
+        }
+        if (request.getGender() != null) {
+            if (request.getGender() < 0 || request.getGender() > 2) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "性别参数不合法");
+            }
+            updateUser.setGender(request.getGender());
+            hasUpdate = true;
+        }
+
+        // 3. 无任何更新字段时直接返回
+        if (!hasUpdate) {
+            UserInformationVO vo = new UserInformationVO();
+            BeanUtils.copyProperties(loginUser, vo);
+            return vo;
+        }
+
+        // 4. 执行更新
+        boolean result = this.updateById(updateUser);
+        if (!result) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "个人信息更新失败，请稍后重试");
+        }
+
+        // 5. 重新查询并返回最新数据
+        User updatedUser = this.getById(loginUser.getId());
+        UserInformationVO vo = new UserInformationVO();
+        BeanUtils.copyProperties(updatedUser, vo);
+        return vo;
+    }
 
 }
 

@@ -8,12 +8,10 @@ import org.example.knowledgehub.common.ResultUtils;
 import org.example.knowledgehub.constant.UserConstant;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
-import org.example.knowledgehub.model.dto.user.AccountLoginRequest;
-import org.example.knowledgehub.model.dto.user.EmailLoginRequest;
-import org.example.knowledgehub.model.dto.user.UserAddRequest;
-import org.example.knowledgehub.model.dto.user.UserRegisterRequest;
+import org.example.knowledgehub.model.dto.user.*;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.model.vo.user.LoginUserVO;
+import org.example.knowledgehub.model.vo.user.UserInformationVO;
 import org.example.knowledgehub.service.UserService;
 import org.example.knowledgehub.utils.PasswordUtils;
 import org.springframework.beans.BeanUtils;
@@ -79,6 +77,15 @@ public class UserController {
     }
 
     /**
+     * 获取当前登录用户完整个人信息（用于回填修改页面）
+     */
+    @GetMapping("/get")
+    public BaseResponse<UserInformationVO> getUserProfile(HttpServletRequest httpServletRequest) {
+        UserInformationVO vo = userService.getUserProfile(httpServletRequest);
+        return ResultUtils.success(vo);
+    }
+
+    /**
      * 用户注销
      */
     @PostMapping("/logout")
@@ -87,6 +94,24 @@ public class UserController {
         boolean result = userService.userLogout(httpServletRequest);
         return ResultUtils.success(result);
     }
+
+    /**
+     * 用户更新自己个人信息
+     *
+     * @param request             更新请求
+     * @param httpServletRequest 请求
+     * @return 返回脱敏后用户完整信息
+     */
+    @PutMapping("/update")
+    public BaseResponse<UserInformationVO> userUpdateProfile(@RequestBody UserUpdateProfileRequest request,
+                                                             HttpServletRequest httpServletRequest) {
+        ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
+        UserInformationVO vo = userService.userUpdateProfile(request, httpServletRequest);
+        return ResultUtils.success(vo);
+    }
+
+
+    // 管理员相关逻辑
 
     /**
      * 管理员创建用户
