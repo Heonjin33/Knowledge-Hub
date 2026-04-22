@@ -110,6 +110,31 @@ public class UserController {
         return ResultUtils.success(vo);
     }
 
+    /**
+     * 用户修改密码（需通过邮件进行验证码确认本人）
+     *
+     * @param request             更新密码请求
+     * @param httpServletRequest 请求
+     * @return 是否更新成功
+     */
+    @PutMapping("/update/password")
+    public BaseResponse<Boolean> userUpdatePassword(@RequestBody UserUpdatePasswordRequest request,
+                                                   HttpServletRequest httpServletRequest) {
+        ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
+        Boolean result = userService.userUpdatePassword(request, httpServletRequest);
+        return ResultUtils.success(result);
+    }
+
+    /**
+     * 发送修改密码验证码（邮箱从 Session 自动获取，无需前端传参）
+     */
+    @PostMapping("/sendCode/changePassword")
+    public BaseResponse<Boolean> sendChangePasswordCode(HttpServletRequest httpServletRequest) {
+        userService.sendChangePasswordCode(httpServletRequest);
+        return ResultUtils.success(true);
+    }
+
+
 
     // 管理员相关逻辑
 

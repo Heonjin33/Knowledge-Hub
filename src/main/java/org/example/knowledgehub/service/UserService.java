@@ -3,6 +3,7 @@ package org.example.knowledgehub.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
+import org.example.knowledgehub.model.dto.user.UserUpdatePasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
 import org.example.knowledgehub.model.entity.User;
 import com.baomidou.mybatisplus.extension.service.IService;
@@ -32,7 +33,7 @@ public interface UserService extends IService<User> {
     /**
      * 发送邮箱验证码
      * @param email  目标邮箱
-     * @param type   验证码类型：register / login / bind
+     * @param type   验证码类型：register / login / bind / changePassword
      */
     void sendEmailCode(String email, String type);
 
@@ -113,4 +114,19 @@ public interface UserService extends IService<User> {
      * @return 脱敏后的用户完整信息
      */
     UserInformationVO userUpdateProfile(UserUpdateProfileRequest request, HttpServletRequest httpServletRequest);
+
+    /**
+     * 用户修改密码（需通过邮件进行验证码确认本人）
+     * @param request dto
+     * @param httpServletRequest 请求
+     * @return 是否更新成功
+     */
+    Boolean userUpdatePassword(UserUpdatePasswordRequest request, HttpServletRequest httpServletRequest);
+
+    /**
+     * 发送修改密码验证码（从 Session 获取当前用户邮箱，无需前端传参）
+     *
+     * @param httpServletRequest 请求
+     */
+    void sendChangePasswordCode(HttpServletRequest httpServletRequest);
 }

@@ -1,0 +1,88 @@
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useUserStore } from '@/stores'
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/login/index.vue'),
+    meta: { requiresAuth: false, title: '登录' }
+  },
+  {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/register/index.vue'),
+    meta: { requiresAuth: false, title: '注册' }
+  },
+  {
+    path: '/',
+    component: () => import('@/components/layout/MainLayout.vue'),
+    meta: { requiresAuth: true, title: '首页' },
+    children: [
+      {
+        path: '',
+        name: 'Home',
+        component: () => import('@/views/home/index.vue'),
+        meta: { title: '首页' }
+      },
+      {
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('@/views/profile/index.vue'),
+        meta: { title: '个人信息' }
+      },
+      {
+        path: 'profile/edit',
+        name: 'ProfileEdit',
+        component: () => import('@/views/profile/edit.vue'),
+        meta: { title: '编辑资料' }
+      },
+      {
+        path: 'profile/password',
+        name: 'ChangePassword',
+        component: () => import('@/views/profile/password.vue'),
+        meta: { title: '修改密码' }
+      }
+    ]
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+
+router.beforeEach(async (to, _from, next) => {
+  const userStore = useUserStore()
+  const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
+
+  if (requiresAuth) {
+    if (!userStore.isLoggedIn) {
+      try {
+        await userStore.fetchLoginUser()
+      } catch {
+        window.location.href = '/login'
+        return
+      }
+    }
+
+    if (!userStore.isLoggedIn) {
+      window.location.href = '/login'
+      return
+    }
+  }
+
+  if (userStore.isLoggedIn && (to.path === '/login' || to.path === '/register')) {
+    window.location.href = '/'
+    return
+  }
+
+  document.title = `${to.meta.title || '知学'} - 知学·师生智能学习平台`
+  next()
+})
+
+export default router

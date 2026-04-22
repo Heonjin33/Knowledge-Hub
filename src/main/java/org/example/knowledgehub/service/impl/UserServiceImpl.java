@@ -13,6 +13,7 @@ import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.mapper.EmailVerificationMapper;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
+import org.example.knowledgehub.model.dto.user.UserUpdatePasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
 import org.example.knowledgehub.model.entity.EmailVerification;
 import org.example.knowledgehub.model.entity.User;
@@ -76,6 +77,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             Long count = this.baseMapper.selectCount(emailCheck);
             if (count > 0) {
                 throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
+            }
+        }
+
+        // 业务校验：changePassword 场景，邮箱必须属于当前登录用户
+        if ("changePassword".equals(type)) {
+            QueryWrapper<User> emailCheck = new QueryWrapper<>();
+            emailCheck.eq("email", email);
+            User user = this.baseMapper.selectOne(emailCheck);
+            if (user == null) {
+                throw new BusinessException(ErrorCode.EMAIL_NOT_FOUND, "该邮箱未绑定账号");
             }
         }
 
@@ -470,8 +481,51 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         return vo;
     }
 
+    /**
+     * 用户修改密码（需通过邮件进行验证码确认本人）
+     * @param request dto
+     * @param httpServletRequest 请求
+     * @return 是否更新成功
+     */
+    @Override
+    public Boolean userUpdatePassword(UserUpdatePasswordRequest request, HttpServletRequest httpServletRequest) {
+        // 1. 获取当前登录用户
+        User loginUser = getLoginUser(httpServletRequest);
+
+        // 2. 参数基本校验
+        if (StrUtil.hasBlank(request.getOldPassword(), request.getNewPassword(), request.getConfirmNewPassword(), request.getCode())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请完整填写所有字段");
+        }
+
+        // 3. 旧密码校验
+        if (!PasswordUtils.checkPassword(request.getOldPassword(), loginUser.getPassword())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "旧密码错误");
+        }
+
+        // 4. 新密码格式与一致性校验
+        checkPasswordRegistering(request.getNewPassword(), request.getConfirmNewPassword());
+
+        // 5. 邮箱验证码校验（发送到用户绑定的邮箱）
+        verifyEmailCode(loginUser.getEmail(), request.getCode(), "changePassword");
+
+        // 6. 更新密码
+        User passwordUpdateUser = new User();
+        passwordUpdateUser.setId(loginUser.getId());
+        passwordUpdateUser.setPassword(PasswordUtils.encryptPassword(request.getNewPassword()));
+        boolean passwordUpdateResult = this.updateById(passwordUpdateUser);
+        if (!passwordUpdateResult) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "密码修改失败，请稍后重试");
+        }
+        return true;
+    }
+
+    /**
+     * 发送修改密码验证码（从 Session 获取当前用户邮箱）
+     */
+    @Override
+    public void sendChangePasswordCode(HttpServletRequest httpServletRequest) {
+        User loginUser = getLoginUser(httpServletRequest);
+        String email = loginUser.getEmail();
+        sendEmailCode(email, "changePassword");
+    }
 }
-
-
-
-
