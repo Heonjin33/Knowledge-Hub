@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.example.knowledgehub.mapper.ChatConversationMapper">
+
+    <resultMap id="BaseResultMap" type="org.example.knowledgehub.model.entity.ChatConversation">
+            <id property="id" column="id" />
+            <result property="user_id" column="user_id" />
+            <result property="title" column="title" />
+            <result property="model" column="model" />
+            <result property="status" column="status" />
+            <result property="token_usage" column="token_usage" />
+            <result property="message_count" column="message_count" />
+            <result property="create_time" column="create_time" />
+            <result property="update_time" column="update_time" />
+            <result property="is_delete" column="is_delete" />
+            <result property="init_prompt" column="init_prompt" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,user_id,title,model,status,token_usage,
+        message_count,create_time,update_time,is_delete,init_prompt
+    </sql>
+</mapper>

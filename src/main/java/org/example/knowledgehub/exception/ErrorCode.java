@@ -27,7 +27,14 @@ public enum ErrorCode {
     // 文件上传相关
     FILE_UPLOAD_ERROR(50020, "文件上传失败，请稍后重试"),
     FILE_TYPE_NOT_ALLOWED(40020, "不支持的文件格式"),
-    FILE_SIZE_EXCEED(40021, "文件大小超出限制");
+    FILE_SIZE_EXCEED(40021, "文件大小超出限制"),
+
+    // AI 对话相关
+    CHAT_SERVICE_UNAVAILABLE(50030, "AI服务暂时不可用，请稍后重试"),
+    CHAT_CONVERSATION_NOT_FOUND(40430, "会话不存在或已删除"),
+    CHAT_MESSAGE_TOO_LONG(40030, "消息内容超出长度限制"),
+    CHAT_TOKEN_LIMIT_EXCEEDED(40031, "对话上下文超出Token上限，请开启新会话"),
+    CHAT_RATE_LIMIT_EXCEEDED(40032, "请求过于频繁，请稍后重试");
 
     /**
      * 状态码
