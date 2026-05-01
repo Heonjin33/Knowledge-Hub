@@ -4,7 +4,7 @@ import cn.hutool.core.util.ObjUtil;
 import lombok.Getter;
 
 @Getter
-public enum ChatHistoryMessageTypeEnum {
+public enum ChatMessageTypeEnum {
 
     USER("用户", "user"),
     AI("AI", "ai");
@@ -13,7 +13,7 @@ public enum ChatHistoryMessageTypeEnum {
 
     private final String value;
 
-    ChatHistoryMessageTypeEnum(String text, String value) {
+    ChatMessageTypeEnum(String text, String value) {
         this.text = text;
         this.value = value;
     }
@@ -24,11 +24,11 @@ public enum ChatHistoryMessageTypeEnum {
      * @param value 枚举值的value
      * @return 枚举值
      */
-    public static ChatHistoryMessageTypeEnum getEnumByValue(String value) {
+    public static ChatMessageTypeEnum getEnumByValue(String value) {
         if (ObjUtil.isEmpty(value)) {
             return null;
         }
-        for (ChatHistoryMessageTypeEnum anEnum : ChatHistoryMessageTypeEnum.values()) {
+        for (ChatMessageTypeEnum anEnum : ChatMessageTypeEnum.values()) {
             if (anEnum.value.equals(value)) {
                 return anEnum;
             }

@@ -1,6 +1,8 @@
 package org.example.knowledgehub.ai;
 
+import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.SystemMessage;
+import dev.langchain4j.service.UserMessage;
 import reactor.core.publisher.Flux;
 
 public interface AiChatGeneratorService {
@@ -11,7 +13,7 @@ public interface AiChatGeneratorService {
      * @return 返回 AI 的回答
      */
     @SystemMessage(fromResource = "prompt/AI-chat-System-Prompt.txt")
-    Flux<String> generateChatMessage(String userMessage);
+    Flux<String> generateChatMessage(@UserMessage String userMessage, @MemoryId Long conversationId);
 
     /**
      * AI 总结会话标题
@@ -19,5 +21,5 @@ public interface AiChatGeneratorService {
      * @return 返回5-10个字的会话标题
      */
     @SystemMessage(fromResource = "prompt/AI-Conclusion.txt")
-    String generateConversationTitle(String userMessage);
+    String generateConversationTitle(@UserMessage String userMessage);
 }

@@ -1,15 +1,19 @@
 package org.example.knowledgehub.mapper;
 
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 import org.example.knowledgehub.model.entity.ChatConversation;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
-/**
-* @author 12494
-* @description 针对表【chat_conversation(AI会话记录表)】的数据库操作Mapper
-* @createDate 2026-04-27 19:42:09
-* @Entity org.example.knowledgehub.model.entity.ChatConversation
-*/
+
 public interface ChatConversationMapper extends BaseMapper<ChatConversation> {
+
+    /**
+     * 每次用户或AI发送成功消息后，修改数据库中 message_count 字段
+     * @param conversationId 会话ID
+     */
+    @Update("UPDATE chat_conversation SET message_count = message_count + 1 WHERE id = #{id}")
+    void incrementMessageCount(@Param("id") Long conversationId);
 
 }
 

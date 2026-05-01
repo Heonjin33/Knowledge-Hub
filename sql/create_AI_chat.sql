@@ -21,6 +21,7 @@ CREATE TABLE chat_message (
     conversation_id BIGINT NOT NULL COMMENT '所属会话ID',
     role            VARCHAR(16) NOT NULL COMMENT '角色：user / assistant',
     content         TEXT NOT NULL COMMENT '消息内容',
+    user_id         BIGINT NOT NULL COMMENT '用户ID',
     reference_docs  JSON COMMENT 'RAG引用文档列表（JSON数组）',
     token_count     INT DEFAULT 0 COMMENT '本条消息token数',
     latency_ms      INT DEFAULT 0 COMMENT '响应耗时（毫秒）',

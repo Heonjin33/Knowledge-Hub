@@ -17,13 +17,15 @@ class AiChatGeneratorFacadeTest {
     @Test
     void chatGeneratorTest(){
         aiChatGeneratorFacade.generateChat("讲解这句话：While we may enjoy the moment, we are rarely conscious " +
-                "of the deeper forces and hidden constraints that shape our daily choices and govern the way we live.");
+                "of the deeper forces and hidden constraints that shape our daily choices and govern the way we live.",
+                1L, 1L);
     }
 
     @Test
     void streamTest(){
         Flux<String> chatStream = aiChatGeneratorFacade.generateChat("讲解这句话：While we may enjoy the moment, we are rarely conscious " +
-                "of the deeper forces and hidden constraints that shape our daily choices and govern the way we live.");
+                "of the deeper forces and hidden constraints that shape our daily choices and govern the way we live.",
+                1L, 1L);
         List<String> result = chatStream.collectList().block();
 
         Assertions.assertNotNull(result);

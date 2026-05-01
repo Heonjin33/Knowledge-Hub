@@ -2,8 +2,8 @@ package org.example.knowledgehub.service;
 
 import org.example.knowledgehub.model.entity.ChatConversation;
 import com.baomidou.mybatisplus.extension.service.IService;
-import jakarta.servlet.http.HttpServletRequest;
-import org.example.knowledgehub.model.dto.ai.ChatRequest;
+import org.example.knowledgehub.model.entity.User;
+import reactor.core.publisher.Flux;
 
 /**
 * @author 12494
@@ -14,9 +14,27 @@ public interface ChatConversationService extends IService<ChatConversation> {
 
     /**
      * 创建会话
-     * @param chatRequest 聊天dto
-     * @param request 请求
+     * @param userMessage 用户提示词
+     * @param loginUser 请求
      * @return 返回会话id
      */
-    Long createConversation(ChatRequest chatRequest, HttpServletRequest request);
+    Long createConversation(String userMessage, User loginUser);
+
+    /**
+     * 与AI进行对话
+     * @param conversationId 会话ID
+     * @param userMessage 用户提示词
+     * @param loginUser 当前登录用户
+     * @return 流式输出
+     */
+    Flux<String> chatWithAi(Long conversationId, String userMessage, User loginUser);
+
+    /**
+     * 删除会话
+     * @param conversationId 会话ID
+     * @return 是否删除成功
+     */
+    boolean deleteConversationById(Long conversationId);
+
+
 }
