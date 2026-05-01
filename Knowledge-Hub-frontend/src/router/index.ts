@@ -26,6 +26,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '首页' }
       },
       {
+        path: 'ai-assistant/:conversationId?',
+        name: 'AiAssistant',
+        component: () => import('@/views/ai/index.vue'),
+        meta: { title: 'AI 助教' }
+      },
+      {
         path: 'profile',
         name: 'Profile',
         component: () => import('@/views/profile/index.vue'),

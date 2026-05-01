@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores'
 import { getAvatarPlaceholder } from '@/utils/helpers'
+import { RobotOutlined } from '@ant-design/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -52,6 +53,17 @@ async function handleLogout() {
           @click="handleMenuClick"
           class="nav-menu"
         />
+
+        <a-button
+          class="ai-nav-button"
+          :type="route.path.startsWith('/ai-assistant') ? 'primary' : 'text'"
+          @click="router.push('/ai-assistant')"
+        >
+          <template #icon>
+            <RobotOutlined />
+          </template>
+          AI 助教
+        </a-button>
         
         <div class="header-right">
           <a-dropdown>
@@ -142,6 +154,12 @@ async function handleLogout() {
   flex: 1;
   border-bottom: none;
   background: transparent;
+}
+
+.ai-nav-button {
+  margin-right: 16px;
+  border-radius: var(--radius-pill);
+  font-weight: 500;
 }
 
 .user-info {
