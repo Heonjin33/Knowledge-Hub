@@ -126,6 +126,19 @@ public class UserController {
     }
 
     /**
+     * 找回密码（未登录状态，通过邮箱验证码重置密码）
+     *
+     * @param request 找回密码请求
+     * @return 是否重置成功
+     */
+    @PutMapping("/forget/password")
+    public BaseResponse<Boolean> userForgetPassword(@RequestBody UserForgetPasswordRequest request) {
+        ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
+        Boolean result = userService.userForgetPassword(request);
+        return ResultUtils.success(result);
+    }
+
+    /**
      * 发送修改密码验证码（邮箱从 Session 自动获取，无需前端传参）
      */
     @PostMapping("/sendCode/changePassword")

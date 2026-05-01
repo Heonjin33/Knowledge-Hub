@@ -15,6 +15,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: '注册' }
   },
   {
+    path: '/forgot-password',
+    name: 'ForgotPassword',
+    component: () => import('@/views/forgot-password/index.vue'),
+    meta: { requiresAuth: false, title: '找回密码' }
+  },
+  {
     path: '/',
     component: () => import('@/components/layout/MainLayout.vue'),
     meta: { requiresAuth: true, title: '首页' },
@@ -82,7 +88,7 @@ router.beforeEach(async (to, _from, next) => {
     }
   }
 
-  if (userStore.isLoggedIn && (to.path === '/login' || to.path === '/register')) {
+  if (userStore.isLoggedIn && (to.path === '/login' || to.path === '/register' || to.path === '/forgot-password')) {
     window.location.href = '/'
     return
   }

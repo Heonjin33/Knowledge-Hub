@@ -2,6 +2,7 @@ package org.example.knowledgehub.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.example.knowledgehub.model.dto.user.UserForgetPasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdatePasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
@@ -122,6 +123,13 @@ public interface UserService extends IService<User> {
      * @return 是否更新成功
      */
     Boolean userUpdatePassword(UserUpdatePasswordRequest request, HttpServletRequest httpServletRequest);
+
+    /**
+     * 找回密码（未登录状态，通过邮箱验证码重置密码）
+     * @param request dto
+     * @return 是否重置成功
+     */
+    Boolean userForgetPassword(UserForgetPasswordRequest request);
 
     /**
      * 发送修改密码验证码（从 Session 获取当前用户邮箱，无需前端传参）

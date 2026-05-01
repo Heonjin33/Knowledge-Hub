@@ -14,6 +14,7 @@ import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.model.dto.ai.ChatRequest;
 import org.example.knowledgehub.model.dto.ai.ConversationAddRequest;
 import org.example.knowledgehub.model.dto.ai.ConversationDeleteRequest;
+import org.example.knowledgehub.model.dto.ai.ConversationRenameRequest;
 import org.example.knowledgehub.model.entity.ChatConversation;
 import org.example.knowledgehub.model.entity.ChatMessage;
 import org.example.knowledgehub.model.entity.User;
@@ -27,6 +28,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -102,13 +104,44 @@ public class ChatConversationController {
         // 判断当前会话是否存在
         ChatConversation chatConversation = chatConversationService.getById(conversationId);
         ThrowUtils.throwIf(chatConversation == null, ErrorCode.NOT_FOUND_ERROR, "会话不存在");
-        // 判断当前用户是否为当前用户 or 是否为管理员
-        if(!loginUser.getId().equals(chatConversation.getUserId()) && loginUser.getRole().equals(UserConstant.ADMIN_ROLE)){
+        // 判断当前用户是否为会话所有者 or 管理员
+        if(!loginUser.getId().equals(chatConversation.getUserId()) && !loginUser.getRole().equals(UserConstant.ADMIN_ROLE)){
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
         boolean result = chatConversationService.deleteConversationById(conversationId);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "操作失败！");
         return ResultUtils.success(true);
+    }
+
+    /**
+     * 重命名会话
+     * @param renameRequest 重命名会话dto
+     * @param request 请求
+     * @return 是否成功
+     */
+    @PostMapping("/conversation/rename")
+    public BaseResponse<Boolean> renameConversation(@RequestBody ConversationRenameRequest renameRequest,
+                                                    HttpServletRequest request) {
+        ThrowUtils.throwIf(renameRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        boolean result = chatConversationService.renameConversation(
+                renameRequest.getConversationId(),
+                renameRequest.getTitle(),
+                loginUser
+        );
+        return ResultUtils.success(result);
+    }
+
+    /**
+     * 查询当前用户的会话列表
+     * @param request 请求
+     * @return 会话列表
+     */
+    @GetMapping("/conversation/list")
+    public BaseResponse<List<ChatConversation>> listConversation(HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        List<ChatConversation> result = chatConversationService.listConversationByUser(loginUser);
+        return ResultUtils.success(result);
     }
 
     /**
@@ -128,5 +161,6 @@ public class ChatConversationController {
         Page<ChatMessage> result = chatMessageService.ChatHistoryByPage(conversationId, pageSize, lastCreateTime, loginUser);
         return ResultUtils.success(result);
     }
+    
 
 }

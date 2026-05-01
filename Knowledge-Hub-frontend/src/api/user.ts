@@ -1,5 +1,5 @@
 import { apiClient, type AxiosResponse } from '@/utils/request'
-import type { ApiResponse, LoginUserVO, UserInformationVO, AccountLoginRequest, EmailLoginRequest, RegisterRequest, SendCodeRequest, UpdateProfileRequest, UpdatePasswordRequest } from '@/types'
+import type { ApiResponse, LoginUserVO, UserInformationVO, AccountLoginRequest, EmailLoginRequest, RegisterRequest, SendCodeRequest, UpdateProfileRequest, UpdatePasswordRequest, ForgetPasswordRequest } from '@/types'
 
 /* 用户注册 */
 export function register(data: RegisterRequest): Promise<AxiosResponse<ApiResponse<number>>> {
@@ -34,6 +34,11 @@ export function updateProfile(data: UpdateProfileRequest): Promise<AxiosResponse
 /* 修改密码 */
 export function updatePassword(data: UpdatePasswordRequest): Promise<AxiosResponse<ApiResponse<boolean>>> {
   return apiClient.put('/user/update/password', data)
+}
+
+/* 找回密码 */
+export function forgetPassword(data: ForgetPasswordRequest): Promise<AxiosResponse<ApiResponse<boolean>>> {
+  return apiClient.put('/user/forget/password', data)
 }
 
 /* 用户注销 */

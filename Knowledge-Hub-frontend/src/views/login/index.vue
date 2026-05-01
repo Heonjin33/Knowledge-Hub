@@ -140,6 +140,10 @@ async function handleSendCode() {
 function goToRegister() {
   router.push('/register')
 }
+
+function goToForgotPassword() {
+  router.push('/forgot-password')
+}
 </script>
 
 <template>
@@ -189,6 +193,10 @@ function goToRegister() {
                   </template>
                 </a-input-password>
               </a-form-item>
+
+              <div class="forgot-password-row">
+                <a @click="goToForgotPassword" class="forgot-password-link">忘记密码？找回密码</a>
+              </div>
               
               <a-form-item>
                 <a-button
@@ -373,6 +381,21 @@ export default {
 
 .login-tabs {
   margin-bottom: 24px;
+}
+
+.forgot-password-row {
+  text-align: right;
+  margin: -10px 0 16px;
+}
+
+.forgot-password-link {
+  color: var(--color-primary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.forgot-password-link:hover {
+  text-decoration: underline;
 }
 
 .code-input-wrapper {

@@ -1,10 +1,12 @@
 import { apiClient, type AxiosResponse } from '@/utils/request'
 import type {
   ApiResponse,
+  ChatConversation,
   ChatMessage,
   ChatRequest,
   ConversationAddRequest,
   ConversationDeleteRequest,
+  ConversationRenameRequest,
   PageResult
 } from '@/types'
 
@@ -25,6 +27,16 @@ export function deleteChatConversation(
   data: ConversationDeleteRequest
 ): Promise<AxiosResponse<ApiResponse<boolean>>> {
   return apiClient.post('/ai/delete', data)
+}
+
+export function renameChatConversation(
+  data: ConversationRenameRequest
+): Promise<AxiosResponse<ApiResponse<boolean>>> {
+  return apiClient.post('/ai/conversation/rename', data)
+}
+
+export function getChatConversationList(): Promise<AxiosResponse<ApiResponse<ChatConversation[]>>> {
+  return apiClient.get('/ai/conversation/list')
 }
 
 export function getChatHistoryByPage(

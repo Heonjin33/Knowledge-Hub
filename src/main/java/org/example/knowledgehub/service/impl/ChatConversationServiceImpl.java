@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+
 
 @Service
 @Slf4j
@@ -113,5 +115,53 @@ public class ChatConversationServiceImpl extends ServiceImpl<ChatConversationMap
         boolean messageResult = chatMessageService.remove(messageQueryWrapper);
         ThrowUtils.throwIf(!messageResult, ErrorCode.OPERATION_ERROR, "聊天内容删除失败");
         return true;
+    }
+
+    /**
+     * 重命名会话
+     * @param conversationId 会话ID
+     * @param title 新标题
+     * @param loginUser 当前登录用户
+     * @return 是否重命名成功
+     */
+    @Override
+    public boolean renameConversation(Long conversationId, String title, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR, "用户未登录");
+        ThrowUtils.throwIf(conversationId == null || conversationId < 0, ErrorCode.PARAMS_ERROR, "会话ID不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(title), ErrorCode.PARAMS_ERROR, "会话标题不能为空");
+        String trimmedTitle = title.trim();
+        ThrowUtils.throwIf(trimmedTitle.length() > 50, ErrorCode.PARAMS_ERROR, "会话标题不能超过50个字符");
+
+        ChatConversation chatConversation = this.getById(conversationId);
+        ThrowUtils.throwIf(chatConversation == null
+                        || Integer.valueOf(1).equals(chatConversation.getIsDelete())
+                        || Integer.valueOf(0).equals(chatConversation.getStatus()),
+                ErrorCode.NOT_FOUND_ERROR, "会话不存在");
+        if (!chatConversation.getUserId().equals(loginUser.getId())) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限重命名该会话");
+        }
+
+        ChatConversation updateConversation = new ChatConversation();
+        updateConversation.setId(conversationId);
+        updateConversation.setTitle(trimmedTitle);
+        boolean result = this.updateById(updateConversation);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "会话重命名失败");
+        return true;
+    }
+
+    /**
+     * 查询当前用户的会话列表
+     * @param loginUser 当前登录用户
+     * @return 会话列表
+     */
+    @Override
+    public List<ChatConversation> listConversationByUser(User loginUser) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR, "用户未登录");
+        QueryWrapper<ChatConversation> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq("user_id", loginUser.getId())
+                .eq("status", 1)
+                .eq("is_delete", 0)
+                .orderByDesc("update_time");
+        return this.list(queryWrapper);
     }
 }

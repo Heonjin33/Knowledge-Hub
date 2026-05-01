@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import org.example.knowledgehub.model.entity.User;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+
 /**
 * @author 12494
 * @description 针对表【chat_conversation(AI会话记录表)】的数据库操作Service
@@ -36,5 +38,20 @@ public interface ChatConversationService extends IService<ChatConversation> {
      */
     boolean deleteConversationById(Long conversationId);
 
+    /**
+     * 重命名会话
+     * @param conversationId 会话ID
+     * @param title 新标题
+     * @param loginUser 当前登录用户
+     * @return 是否重命名成功
+     */
+    boolean renameConversation(Long conversationId, String title, User loginUser);
+
+    /**
+     * 查询当前用户的会话列表
+     * @param loginUser 当前登录用户
+     * @return 会话列表
+     */
+    List<ChatConversation> listConversationByUser(User loginUser);
 
 }

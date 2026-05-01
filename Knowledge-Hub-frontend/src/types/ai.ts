@@ -11,6 +11,11 @@ export interface ConversationDeleteRequest {
   conversationId: string
 }
 
+export interface ConversationRenameRequest {
+  conversationId: string
+  title: string
+}
+
 export interface ChatMessage {
   id: string
   conversationId: string
@@ -22,6 +27,20 @@ export interface ChatMessage {
   latencyMs?: number | null
   createTime: string
   isDelete?: number
+}
+
+export interface ChatConversation {
+  id: string
+  userId: string
+  title: string
+  model?: string | null
+  status?: number
+  tokenUsage?: number
+  messageCount?: number
+  createTime: string
+  updateTime: string
+  isDelete?: number
+  initPrompt?: string
 }
 
 export interface PageResult<T> {

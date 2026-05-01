@@ -7,6 +7,7 @@ import { message as antdMessage, Modal } from 'ant-design-vue'
 import {
   CopyOutlined,
   DeleteOutlined,
+  EditOutlined,
   LoadingOutlined,
   MessageOutlined,
   MoreOutlined,
@@ -18,7 +19,9 @@ import {
   addChatConversation,
   chatWithAiStream,
   deleteChatConversation,
-  getChatHistoryByPage
+  getChatConversationList,
+  getChatHistoryByPage,
+  renameChatConversation
 } from '@/api'
 import { useUserStore } from '@/stores'
 import type { ChatMessage, LocalAiConversation } from '@/types'
@@ -33,7 +36,7 @@ interface UiMessage {
 }
 
 const PAGE_SIZE = 10
-const STORAGE_KEY = 'knowledge-hub-ai-conversations'
+const STORAGE_KEY_PREFIX = 'knowledge-hub-ai-conversations'
 
 const route = useRoute()
 const router = useRouter()
@@ -51,6 +54,10 @@ const inputValue = ref('')
 const loadingHistory = ref(false)
 const loadingMore = ref(false)
 const sending = ref(false)
+const renameModalOpen = ref(false)
+const renameLoading = ref(false)
+const renameConversationId = ref<string | null>(null)
+const renameTitle = ref('')
 const hasMore = ref(false)
 const cursorCreateTime = ref<string | undefined>()
 const messageListRef = ref<HTMLElement | null>(null)
@@ -62,9 +69,16 @@ const activeConversation = computed(() =>
 
 const canSend = computed(() => inputValue.value.trim().length > 0 && !sending.value)
 
+const storageKey = computed(() => {
+  const userId = userStore.loginUser?.id
+  return userId ? `${STORAGE_KEY_PREFIX}:${userId}` : STORAGE_KEY_PREFIX
+})
+
 onMounted(() => {
+  localStorage.removeItem(STORAGE_KEY_PREFIX)
   conversations.value = readLocalConversations()
   syncRouteConversation()
+  void loadConversationList()
 })
 
 watch(
@@ -94,7 +108,7 @@ function syncRouteConversation() {
 
 function readLocalConversations(): LocalAiConversation[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storageKey.value)
     if (!raw) return []
     const parsed = JSON.parse(raw) as LocalAiConversation[]
     if (!Array.isArray(parsed)) return []
@@ -110,7 +124,21 @@ function readLocalConversations(): LocalAiConversation[] {
 }
 
 function saveLocalConversations() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations.value))
+  localStorage.setItem(storageKey.value, JSON.stringify(conversations.value))
+}
+
+async function loadConversationList() {
+  try {
+    const response = await getChatConversationList()
+    conversations.value = (response.data.data || []).map(item => ({
+      id: String(item.id),
+      title: item.title || '新聊天',
+      updateTime: item.updateTime || item.createTime || new Date().toISOString()
+    }))
+    saveLocalConversations()
+  } catch (error) {
+    antdMessage.error(error instanceof Error ? error.message : '加载会话列表失败')
+  }
 }
 
 function upsertConversation(conversation: LocalAiConversation) {
@@ -122,6 +150,19 @@ function upsertConversation(conversation: LocalAiConversation) {
 
 function removeConversationLocal(conversationId: string) {
   conversations.value = conversations.value.filter(item => item.id !== conversationId)
+  saveLocalConversations()
+}
+
+function updateConversationTitleLocal(conversationId: string, title: string) {
+  conversations.value = conversations.value.map(item =>
+    item.id === conversationId
+      ? {
+          ...item,
+          title,
+          updateTime: new Date().toISOString()
+        }
+      : item
+  )
   saveLocalConversations()
 }
 
@@ -296,6 +337,42 @@ function confirmDeleteConversation(conversation: LocalAiConversation) {
   })
 }
 
+function openRenameModal(conversation: LocalAiConversation) {
+  renameConversationId.value = conversation.id
+  renameTitle.value = conversation.title
+  renameModalOpen.value = true
+}
+
+async function handleRenameConversation() {
+  const conversationId = renameConversationId.value
+  const title = renameTitle.value.trim()
+
+  if (!conversationId) return
+  if (!title) {
+    antdMessage.warning('请输入会话名称')
+    return
+  }
+  if (title.length > 50) {
+    antdMessage.warning('会话名称不能超过50个字符')
+    return
+  }
+
+  renameLoading.value = true
+  try {
+    await renameChatConversation({
+      conversationId,
+      title
+    })
+    updateConversationTitleLocal(conversationId, title)
+    renameModalOpen.value = false
+    antdMessage.success('会话已重命名')
+  } catch (error) {
+    antdMessage.error(error instanceof Error ? error.message : '重命名失败')
+  } finally {
+    renameLoading.value = false
+  }
+}
+
 async function deleteConversation(conversationId: string) {
   try {
     await deleteChatConversation({ conversationId })
@@ -427,7 +504,11 @@ function handleComposerKeydown(event: KeyboardEvent) {
             </button>
             <template #overlay>
               <a-menu>
-                <a-menu-item key="delete" danger @click="confirmDeleteConversation(conversation)">
+                <a-menu-item key="rename" @click.stop="openRenameModal(conversation)">
+                  <EditOutlined />
+                  重命名
+                </a-menu-item>
+                <a-menu-item key="delete" danger @click.stop="confirmDeleteConversation(conversation)">
                   <DeleteOutlined />
                   删除会话
                 </a-menu-item>
@@ -544,6 +625,23 @@ function handleComposerKeydown(event: KeyboardEvent) {
       </footer>
     </section>
   </div>
+
+  <a-modal
+    v-model:open="renameModalOpen"
+    title="重命名会话"
+    ok-text="保存"
+    cancel-text="取消"
+    :confirm-loading="renameLoading"
+    @ok="handleRenameConversation"
+  >
+    <a-input
+      v-model:value="renameTitle"
+      placeholder="请输入会话名称"
+      :maxlength="50"
+      show-count
+      @pressEnter="handleRenameConversation"
+    />
+  </a-modal>
 </template>
 
 <style scoped>

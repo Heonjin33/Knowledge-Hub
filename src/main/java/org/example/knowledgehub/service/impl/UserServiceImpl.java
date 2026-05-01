@@ -12,6 +12,7 @@ import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.mapper.EmailVerificationMapper;
+import org.example.knowledgehub.model.dto.user.UserForgetPasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserQueryRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdatePasswordRequest;
 import org.example.knowledgehub.model.dto.user.UserUpdateProfileRequest;
@@ -80,8 +81,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             }
         }
 
-        // 业务校验：changePassword 场景，邮箱必须属于当前登录用户
-        if ("changePassword".equals(type)) {
+        // 业务校验：changePassword / forgetPassword 场景，邮箱必须已绑定账号
+        if ("changePassword".equals(type) || "forgetPassword".equals(type)) {
             QueryWrapper<User> emailCheck = new QueryWrapper<>();
             emailCheck.eq("email", email);
             User user = this.baseMapper.selectOne(emailCheck);
@@ -515,6 +516,48 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         boolean passwordUpdateResult = this.updateById(passwordUpdateUser);
         if (!passwordUpdateResult) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "密码修改失败，请稍后重试");
+        }
+        return true;
+    }
+
+    /**
+     * 找回密码（未登录状态，通过邮箱验证码重置密码）
+     * @param request dto
+     * @return 是否重置成功
+     */
+    @Override
+    public Boolean userForgetPassword(UserForgetPasswordRequest request) {
+        // 1. 参数基本校验
+        if (StrUtil.hasBlank(request.getEmail(), request.getNewPassword(), request.getConfirmNewPassword(), request.getCode())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请完整填写所有字段");
+        }
+
+        // 2. 邮箱格式校验
+        if (!request.getEmail().matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")) {
+            throw new BusinessException(ErrorCode.EMAIL_FORMAT_ERROR);
+        }
+
+        // 3. 查询邮箱绑定的用户
+        QueryWrapper<User> emailQuery = new QueryWrapper<>();
+        emailQuery.eq("email", request.getEmail());
+        User user = this.baseMapper.selectOne(emailQuery);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.EMAIL_NOT_FOUND);
+        }
+
+        // 4. 新密码格式与一致性校验
+        checkPasswordRegistering(request.getNewPassword(), request.getConfirmNewPassword());
+
+        // 5. 邮箱验证码校验
+        verifyEmailCode(request.getEmail(), request.getCode(), "forgetPassword");
+
+        // 6. 更新密码
+        User passwordUpdateUser = new User();
+        passwordUpdateUser.setId(user.getId());
+        passwordUpdateUser.setPassword(PasswordUtils.encryptPassword(request.getNewPassword()));
+        boolean passwordUpdateResult = this.updateById(passwordUpdateUser);
+        if (!passwordUpdateResult) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "密码重置失败，请稍后重试");
         }
         return true;
     }

@@ -48,7 +48,7 @@ export interface RegisterRequest {
 
 export interface SendCodeRequest {
   email: string
-  type: 'register' | 'login' | 'changePassword' | 'bind'
+  type: 'register' | 'login' | 'changePassword' | 'forgetPassword' | 'bind'
 }
 
 export interface UpdateProfileRequest {
@@ -60,6 +60,13 @@ export interface UpdateProfileRequest {
 
 export interface UpdatePasswordRequest {
   oldPassword: string
+  newPassword: string
+  confirmNewPassword: string
+  code: string
+}
+
+export interface ForgetPasswordRequest {
+  email: string
   newPassword: string
   confirmNewPassword: string
   code: string
