@@ -24,5 +24,10 @@ public interface UserConstant {
      */
     String VIP_USER = "vip";
 
+    /**
+     * 老师角色
+     */
+    String TEACHER_ROLE = "teacher";
+
     // endregion
 }

@@ -10,6 +10,7 @@ export const useUserStore = defineStore('user', () => {
 
   const isLoggedIn = computed(() => !!loginUser.value)
   const isAdmin = computed(() => loginUser.value?.role === 'admin')
+  const isTeacher = computed(() => loginUser.value?.role === 'teacher' || loginUser.value?.role === 'admin')
   const userNickname = computed(() => loginUser.value?.nickname || loginUser.value?.account || '')
   const userAvatar = computed(() => loginUser.value?.avatar || null)
 
@@ -64,6 +65,7 @@ export const useUserStore = defineStore('user', () => {
     isLoading,
     isLoggedIn,
     isAdmin,
+    isTeacher,
     userNickname,
     userAvatar,
     fetchLoginUser,

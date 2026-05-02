@@ -38,6 +38,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 助教' }
       },
       {
+        path: 'classroom',
+        name: 'Classroom',
+        component: () => import('@/views/classroom/index.vue'),
+        meta: { title: '我的班级' }
+      },
+      {
         path: 'profile',
         name: 'Profile',
         component: () => import('@/views/profile/index.vue'),

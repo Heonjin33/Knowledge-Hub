@@ -8,7 +8,8 @@ public enum UserRoleEnum {
 
     USER("用户", "user"),
     ADMIN("管理员", "admin"),
-    VIP("会员用户", "vip");
+    VIP("会员用户", "vip"),
+    TEACHER("老师", "teacher");
 
     private final String text;
 

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores'
 import { getAvatarPlaceholder } from '@/utils/helpers'
-import { RobotOutlined } from '@ant-design/icons-vue'
+import { ReadOutlined, RobotOutlined } from '@ant-design/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -20,6 +20,7 @@ const navItems = computed(() => [
 const selectedKeys = computed(() => {
   const path = route.path
   if (path.startsWith('/profile')) return ['/profile']
+  if (path.startsWith('/classroom')) return ['/classroom']
   return [path]
 })
 
@@ -63,6 +64,17 @@ async function handleLogout() {
             <RobotOutlined />
           </template>
           AI 助教
+        </a-button>
+
+        <a-button
+          class="classroom-nav-button"
+          :type="route.path.startsWith('/classroom') ? 'primary' : 'text'"
+          @click="router.push('/classroom')"
+        >
+          <template #icon>
+            <ReadOutlined />
+          </template>
+          我的班级
         </a-button>
         
         <div class="header-right">
@@ -156,7 +168,8 @@ async function handleLogout() {
   background: transparent;
 }
 
-.ai-nav-button {
+.ai-nav-button,
+.classroom-nav-button {
   margin-right: 16px;
   border-radius: var(--radius-pill);
   font-weight: 500;
