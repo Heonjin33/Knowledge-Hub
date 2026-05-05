@@ -44,6 +44,25 @@ public class ChatMessageServiceImpl extends ServiceImpl<ChatMessageMapper, ChatM
     @Override
     @Transactional
     public Boolean addChatMessage(Long conversationId, Long userId, String message, String messageType) {
+        return addChatMessage(conversationId, userId, message, messageType, null);
+    }
+
+    /**
+     * 将聊天内容和引用文档存入数据库。
+     * <p>
+     * referenceDocs 对应 chat_message.reference_docs 字段，传入内容应为合法 JSON 数组字符串。
+     * 没有引用时传 null，数据库字段保持为空，避免影响普通对话消息。
+     *
+     * @param conversationId 会话ID
+     * @param userId 用户ID
+     * @param message 消息内容
+     * @param messageType 消息类型
+     * @param referenceDocs RAG 引用文档 JSON 数组字符串
+     * @return 是否成功保存
+     */
+    @Override
+    @Transactional
+    public Boolean addChatMessage(Long conversationId, Long userId, String message, String messageType, String referenceDocs) {
         ThrowUtils.throwIf(conversationId == null || conversationId < 0, ErrorCode.PARAMS_ERROR, "会话ID不为空");
         ThrowUtils.throwIf(userId == null || userId < 0, ErrorCode.PARAMS_ERROR, "用户ID不为空");
         ThrowUtils.throwIf(message == null, ErrorCode.PARAMS_ERROR, "消息内容不为空");
@@ -57,6 +76,7 @@ public class ChatMessageServiceImpl extends ServiceImpl<ChatMessageMapper, ChatM
                 .role(type.toString())
                 .content(message)
                 .userId(userId)
+                .referenceDocs(referenceDocs)
                 .build();
         boolean saved = this.save(chatMessage);
 

@@ -23,6 +23,9 @@ public class AiChatGeneratorFacade {
     @Resource
     private ChatMessageService chatMessageService;
 
+    @Resource
+    private RagReferenceContext ragReferenceContext;
+
     /**
      * 流式输出回答用户提问
      * @param userMessage 用户提示词
@@ -42,10 +45,14 @@ public class AiChatGeneratorFacade {
                 .doOnComplete(() -> {
                     //收集的内容
                    String fullContent = contentBuilder.toString();
+                   // 取出本轮知识检索产生的引用信息。该信息只写入数据库，不会通过流式接口返回给前端。
+                   String referenceDocs = ragReferenceContext.poll(userMessage);
                    //流式输出内容持久化
-                    chatMessageService.addChatMessage(conversationId, userId, fullContent, ChatMessageTypeEnum.AI.getValue());
+                    chatMessageService.addChatMessage(conversationId, userId, fullContent, ChatMessageTypeEnum.AI.getValue(), referenceDocs);
                 })
                 .doOnError(error -> {
+                    // 出错时清理本轮暂存的引用信息，避免后续相同问题误用旧引用。
+                    ragReferenceContext.poll(userMessage);
                     //如果AI回复失败，也要记录错误信息
                     String errorMessage = "AI 回复失败: " + error.getMessage();
                     chatMessageService.addChatMessage(conversationId, userId, errorMessage, ChatMessageTypeEnum.AI.getValue());

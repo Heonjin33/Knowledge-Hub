@@ -18,6 +18,11 @@ spring:
     store-type: redis
     # 设置过期时间为 30 天
     timeout: 2592000
+  servlet:
+    multipart:
+      # RAG 知识文档上传大小限制；需高于业务层 20MB 校验，避免请求在进入 Controller 前被拦截
+      max-file-size: 20MB
+      max-request-size: 25MB
 server:
   port: 8123
   servlet:

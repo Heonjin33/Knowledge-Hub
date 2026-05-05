@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores'
 import { getAvatarPlaceholder } from '@/utils/helpers'
-import { ReadOutlined, RobotOutlined } from '@ant-design/icons-vue'
+import { DatabaseOutlined, ReadOutlined, RobotOutlined } from '@ant-design/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -21,6 +21,7 @@ const selectedKeys = computed(() => {
   const path = route.path
   if (path.startsWith('/profile')) return ['/profile']
   if (path.startsWith('/classroom')) return ['/classroom']
+  if (path.startsWith('/admin/rag')) return ['/admin/rag']
   return [path]
 })
 
@@ -75,6 +76,18 @@ async function handleLogout() {
             <ReadOutlined />
           </template>
           我的班级
+        </a-button>
+
+        <a-button
+          v-if="userStore.isAdmin"
+          class="rag-nav-button"
+          :type="route.path.startsWith('/admin/rag') ? 'primary' : 'text'"
+          @click="router.push('/admin/rag')"
+        >
+          <template #icon>
+            <DatabaseOutlined />
+          </template>
+          RAG 知识库
         </a-button>
         
         <div class="header-right">
@@ -169,7 +182,8 @@ async function handleLogout() {
 }
 
 .ai-nav-button,
-.classroom-nav-button {
+.classroom-nav-button,
+.rag-nav-button {
   margin-right: 16px;
   border-radius: var(--radius-pill);
   font-weight: 500;

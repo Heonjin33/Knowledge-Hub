@@ -44,6 +44,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '我的班级' }
       },
       {
+        path: 'admin/rag',
+        name: 'RagAdmin',
+        component: () => import('@/views/admin/rag.vue'),
+        meta: { title: 'RAG 知识库', requiresAdmin: true }
+      },
+      {
         path: 'profile',
         name: 'Profile',
         component: () => import('@/views/profile/index.vue'),
@@ -90,6 +96,11 @@ router.beforeEach(async (to, _from, next) => {
 
     if (!userStore.isLoggedIn) {
       window.location.href = '/login'
+      return
+    }
+
+    if (to.matched.some(record => record.meta.requiresAdmin) && !userStore.isAdmin) {
+      window.location.href = '/'
       return
     }
   }
