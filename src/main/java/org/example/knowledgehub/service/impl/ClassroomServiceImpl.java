@@ -101,12 +101,13 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
 
         // 班级码需要唯一；加入密码只在创建响应中返回明文，数据库仅保存哈希。
         String code = generateUniqueCode();
-        String joinPassword = RandomUtil.randomStringUpper(6);
+        String joinPassword = resolveJoinPassword(request.getJoinPassword());
 
         Classroom classroom = new Classroom();
         classroom.setName(request.getName().trim());
         classroom.setCode(code);
         classroom.setJoinPasswordHash(PasswordUtils.encryptPassword(joinPassword));
+        classroom.setJoinPassword(joinPassword);
         classroom.setTeacherId(loginUser.getId());
         classroom.setDescription(trimToNull(request.getDescription()));
         classroom.setCoverUrl(trimToNull(request.getCoverUrl()));
@@ -165,6 +166,7 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
         Classroom update = new Classroom();
         update.setId(classroom.getId());
         boolean hasUpdate = false;
+        boolean clearJoinExpireTime = false;
         // 仅更新请求中显式传入的字段，避免覆盖未提交的班级配置。
         if (StrUtil.isNotBlank(request.getName())) {
             validateClassroomBase(request.getName(), request.getMaxStudentCount(), request.getJoinEnabled());
@@ -191,14 +193,32 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
             update.setJoinEnabled(request.getJoinEnabled());
             hasUpdate = true;
         }
+        if (StrUtil.isNotBlank(request.getJoinPassword())) {
+            String joinPassword = resolveJoinPassword(request.getJoinPassword());
+            update.setJoinPassword(joinPassword);
+            update.setJoinPasswordHash(PasswordUtils.encryptPassword(joinPassword));
+            hasUpdate = true;
+        }
         if (request.getJoinExpireTime() != null) {
             update.setJoinExpireTime(request.getJoinExpireTime());
             hasUpdate = true;
         }
-        if (!hasUpdate) {
+        if (request.getJoinExpireTime() == null && Boolean.TRUE.equals(request.getUpdateJoinExpireTime())) {
+            clearJoinExpireTime = true;
+        }
+        if (!hasUpdate && !clearJoinExpireTime) {
             return true;
         }
-        return this.updateById(update);
+        boolean updated = true;
+        if (hasUpdate) {
+            updated = this.updateById(update);
+        }
+        if (clearJoinExpireTime) {
+            updated = this.update(new UpdateWrapper<Classroom>()
+                    .eq("id", classroom.getId())
+                    .set("join_expire_time", null)) && updated;
+        }
+        return updated;
     }
 
     /**
@@ -242,7 +262,11 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
         boolean isAdmin = isAdmin(loginUser);
         ThrowUtils.throwIf(!isAdmin && (member == null || !isNormalMember(member)),
                 ErrorCode.NO_AUTH_ERROR, "仅班级成员可查看详情");
-        return toClassroomVO(classroom, getUserOrNull(classroom.getTeacherId()), member);
+        ClassroomVO vo = toClassroomVO(classroom, getUserOrNull(classroom.getTeacherId()), member);
+        if (isAdmin || (member != null && MEMBER_ROLE_TEACHER == member.getMemberRole())) {
+            vo.setJoinPassword(classroom.getJoinPassword());
+        }
+        return vo;
     }
 
     /**
@@ -316,7 +340,7 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
         if (existing != null) {
             // 已经是正常成员时直接返回，不重复插入成员记录。
             if (isNormalMember(existing)) {
-                return toClassroomVO(classroom, getUserOrNull(classroom.getTeacherId()), existing);
+                return toClassroomVOWithVisiblePassword(classroom, getUserOrNull(classroom.getTeacherId()), existing);
             }
             ThrowUtils.throwIf(Integer.valueOf(MEMBER_STATUS_REMOVED).equals(existing.getStatus()),
                     ErrorCode.FORBIDDEN_ERROR, "你已被移出该班级，无法重新加入");
@@ -334,7 +358,7 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
             if (memberRole != MEMBER_ROLE_TEACHER) {
                 incrementStudentCount(classroom.getId());
             }
-            return toClassroomVO(classroom, getUserOrNull(classroom.getTeacherId()), existing);
+            return toClassroomVOWithVisiblePassword(classroom, getUserOrNull(classroom.getTeacherId()), existing);
         }
 
         // 首次加入才插入新成员记录，并且只有学生身份需要占用学生人数名额。
@@ -351,7 +375,7 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
         if (memberRole != MEMBER_ROLE_TEACHER) {
             incrementStudentCount(classroom.getId());
         }
-        return toClassroomVO(classroom, getUserOrNull(classroom.getTeacherId()), member);
+        return toClassroomVOWithVisiblePassword(classroom, getUserOrNull(classroom.getTeacherId()), member);
     }
 
     /**
@@ -393,7 +417,7 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
         List<Classroom> classrooms = this.listByIds(memberMap.keySet());
         Map<Long, User> teacherMap = loadUsers(classrooms.stream().map(Classroom::getTeacherId).toList());
         List<ClassroomVO> records = classrooms.stream()
-                .map(item -> toClassroomVO(item, teacherMap.get(item.getTeacherId()), memberMap.get(item.getId())))
+                .map(item -> toClassroomVOWithVisiblePassword(item, teacherMap.get(item.getTeacherId()), memberMap.get(item.getId())))
                 .toList();
         return new PageVO<>(records, total, page.pageSize, page.pageNum, pages(total, page.pageSize));
     }
@@ -502,7 +526,11 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
     private PageVO<ClassroomVO> buildClassroomPage(List<Classroom> records, long total, PageParam page, User fallbackTeacher) {
         Map<Long, User> teacherMap = loadUsers(records.stream().map(Classroom::getTeacherId).toList());
         List<ClassroomVO> vos = records.stream()
-                .map(item -> toClassroomVO(item, teacherMap.getOrDefault(item.getTeacherId(), fallbackTeacher), null))
+                .map(item -> {
+                    ClassroomVO vo = toClassroomVO(item, teacherMap.getOrDefault(item.getTeacherId(), fallbackTeacher), null);
+                    vo.setJoinPassword(item.getJoinPassword());
+                    return vo;
+                })
                 .toList();
         return new PageVO<>(vos, total, page.pageSize, page.pageNum, pages(total, page.pageSize));
     }
@@ -535,13 +563,26 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
     private ClassroomVO toClassroomVO(Classroom classroom, User teacher, ClassMember member) {
         ClassroomVO vo = new ClassroomVO();
         BeanUtils.copyProperties(classroom, vo);
+        vo.setJoinPassword(null);
         if (teacher != null) {
             vo.setTeacherName(StrUtil.blankToDefault(teacher.getNickname(), teacher.getAccount()));
+            vo.setTeacherAvatar(teacher.getAvatar());
         }
         if (member != null) {
             vo.setMemberRole(member.getMemberRole());
             vo.setMemberStatus(member.getStatus());
             vo.setRemark(member.getRemark());
+        }
+        return vo;
+    }
+
+    /**
+     * 将班级实体转换为 VO，并在当前成员为教师时附带当前加入密码。
+     */
+    private ClassroomVO toClassroomVOWithVisiblePassword(Classroom classroom, User teacher, ClassMember member) {
+        ClassroomVO vo = toClassroomVO(classroom, teacher, member);
+        if (member != null && MEMBER_ROLE_TEACHER == member.getMemberRole()) {
+            vo.setJoinPassword(classroom.getJoinPassword());
         }
         return vo;
     }
@@ -611,6 +652,17 @@ public class ClassroomServiceImpl extends ServiceImpl<ClassroomMapper, Classroom
     /**
      * 校验班级是否允许加入。
      */
+    /**
+     * 获取并校验教师设置的 6 位班级加入密码。
+     * 未传入密码时自动生成 6 位大写字母数字密码，保持原有创建班级体验。
+     */
+    private String resolveJoinPassword(String joinPassword) {
+        String password = StrUtil.isBlank(joinPassword) ? RandomUtil.randomStringUpper(6) : joinPassword.trim();
+        ThrowUtils.throwIf(password.length() != 6, ErrorCode.PARAMS_ERROR, "加入密码必须为6位");
+        ThrowUtils.throwIf(!password.matches("^[A-Za-z0-9]{6}$"), ErrorCode.PARAMS_ERROR, "加入密码只能包含数字或字母");
+        return password;
+    }
+
     private void validateJoinable(Classroom classroom) {
         ThrowUtils.throwIf(!Integer.valueOf(CLASSROOM_STATUS_NORMAL).equals(classroom.getStatus()), ErrorCode.FORBIDDEN_ERROR, "班级已停用");
         ThrowUtils.throwIf(classroom.getJoinEnabled() == null || classroom.getJoinEnabled() == 0,

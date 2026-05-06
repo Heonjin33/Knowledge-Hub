@@ -43,4 +43,5 @@ Knowledge-Hub-frontend/.env.local
 ### CUSTOM ###
 src/main/resources/application-local.yml
 src/main/resources/documents
+data
 

@@ -11,6 +11,7 @@ CREATE TABLE `classroom` (
     `name`               VARCHAR(100)       NOT NULL COMMENT '班级名称',
     `code`               VARCHAR(20)        NOT NULL COMMENT '班级码（唯一，用于学生加入）',
     `join_password_hash` VARCHAR(100)       NOT NULL COMMENT '班级加入密码哈希值',
+    `join_password`      VARCHAR(20)        DEFAULT NULL COMMENT '当前班级加入密码明文，仅教师可查看',
     `teacher_id`         BIGINT UNSIGNED    NOT NULL COMMENT '创建班级的老师用户ID',
 
     `description`        VARCHAR(500)       DEFAULT NULL COMMENT '班级简介',

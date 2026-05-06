@@ -32,7 +32,7 @@ function handleMenuClick({ key }: { key: string }) {
 async function handleLogout() {
   try {
     await userStore.handleLogout()
-    router.push('/login')
+    window.location.replace('/login')
   } catch (error) {
     console.error('Logout failed:', error)
   }

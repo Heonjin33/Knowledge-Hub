@@ -43,6 +43,11 @@ public class ClassroomVO implements Serializable {
     private String teacherName;
 
     /**
+     * 班级创建老师头像。
+     */
+    private String teacherAvatar;
+
+    /**
      * 班级简介。
      */
     private String description;

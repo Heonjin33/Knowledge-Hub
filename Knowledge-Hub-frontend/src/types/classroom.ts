@@ -5,6 +5,7 @@ export interface ClassroomVO {
   joinPassword?: string
   teacherId: string
   teacherName?: string | null
+  teacherAvatar?: string | null
   description?: string | null
   coverUrl?: string | null
   studentCount: number
@@ -40,11 +41,13 @@ export interface ClassroomCreateRequest {
   coverUrl?: string
   maxStudentCount?: number | null
   joinEnabled?: number
+  joinPassword?: string
   joinExpireTime?: string | null
 }
 
 export interface ClassroomUpdateRequest extends ClassroomCreateRequest {
   classId: string
+  updateJoinExpireTime?: boolean
 }
 
 export interface ClassroomJoinRequest {

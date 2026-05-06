@@ -44,6 +44,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '我的班级' }
       },
       {
+        path: 'classroom/:classId',
+        name: 'ClassroomDetail',
+        component: () => import('@/views/classroom/detail.vue'),
+        meta: { title: '班级空间' }
+      },
+      {
         path: 'admin/rag',
         name: 'RagAdmin',
         component: () => import('@/views/admin/rag.vue'),

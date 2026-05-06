@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
-import dayjs, { Dayjs } from 'dayjs'
+import { useRouter } from 'vue-router'
+import dayjs from 'dayjs'
 import { Input, message, Modal } from 'ant-design-vue'
 import {
   DeleteOutlined,
@@ -41,12 +42,14 @@ interface ClassroomFormState {
   coverUrl: string
   maxStudentCount?: number
   joinEnabled: boolean
-  joinExpireTime?: Dayjs
+  joinPassword: string
+  joinExpireTime?: string
 }
 
 const PAGE_SIZE = 8
 
 const userStore = useUserStore()
+const router = useRouter()
 const activeTab = ref(userStore.isTeacher ? 'created' : 'joined')
 const loading = ref(false)
 const createdLoading = ref(false)
@@ -74,6 +77,7 @@ const classroomForm = reactive<ClassroomFormState>({
   coverUrl: '',
   maxStudentCount: undefined,
   joinEnabled: true,
+  joinPassword: '',
   joinExpireTime: undefined
 })
 
@@ -195,6 +199,7 @@ function resetClassroomForm() {
   classroomForm.coverUrl = ''
   classroomForm.maxStudentCount = undefined
   classroomForm.joinEnabled = true
+  classroomForm.joinPassword = ''
   classroomForm.joinExpireTime = undefined
 }
 
@@ -210,7 +215,8 @@ function openEditModal(record: ClassroomVO) {
   classroomForm.coverUrl = record.coverUrl || ''
   classroomForm.maxStudentCount = record.maxStudentCount ?? undefined
   classroomForm.joinEnabled = record.joinEnabled === 1
-  classroomForm.joinExpireTime = record.joinExpireTime ? dayjs(record.joinExpireTime) : undefined
+  classroomForm.joinPassword = record.joinPassword || ''
+  classroomForm.joinExpireTime = record.joinExpireTime || undefined
   editModalOpen.value = true
 }
 
@@ -221,15 +227,18 @@ function toPayload(): ClassroomCreateRequest {
     coverUrl: classroomForm.coverUrl.trim(),
     maxStudentCount: classroomForm.maxStudentCount || null,
     joinEnabled: classroomForm.joinEnabled ? 1 : 0,
-    joinExpireTime: classroomForm.joinExpireTime
-      ? classroomForm.joinExpireTime.format('YYYY-MM-DDTHH:mm:ss')
-      : null
+    joinPassword: classroomForm.joinPassword.trim(),
+    joinExpireTime: classroomForm.joinExpireTime || null
   }
 }
 
 async function handleCreateClassroom() {
   if (!classroomForm.name.trim()) {
     message.warning('请输入班级名称')
+    return
+  }
+  if (!/^[A-Za-z0-9]{6}$/.test(classroomForm.joinPassword.trim())) {
+    message.warning('加入密码必须是 6 位数字或字母')
     return
   }
   submitLoading.value = true
@@ -254,11 +263,16 @@ async function handleUpdateClassroom() {
     message.warning('请输入班级名称')
     return
   }
+  if (classroomForm.joinPassword.trim() && !/^[A-Za-z0-9]{6}$/.test(classroomForm.joinPassword.trim())) {
+    message.warning('加入密码必须是 6 位数字或字母')
+    return
+  }
   submitLoading.value = true
   try {
     await updateClassroom({
       ...toPayload(),
-      classId: classroomForm.classId
+      classId: classroomForm.classId,
+      updateJoinExpireTime: true
     })
     editModalOpen.value = false
     await loadCreatedClassrooms()
@@ -288,16 +302,17 @@ async function handleSearchClassroom() {
   }
 }
 
-async function handleJoinClassroom() {
-  if (!joinForm.code.trim() || !joinForm.joinPassword.trim()) {
+async function handleJoinClassroom(joinPassword: string) {
+  const code = searchedClassroom.value?.code || joinForm.code.trim()
+  if (!code || !joinPassword.trim()) {
     message.warning('请输入班级码和加入密码')
     return
   }
   joinLoading.value = true
   try {
     await joinClassroom({
-      code: joinForm.code.trim(),
-      joinPassword: joinForm.joinPassword.trim()
+      code,
+      joinPassword: joinPassword.trim()
     })
     message.success('已加入班级')
     searchedClassroom.value = null
@@ -313,6 +328,36 @@ async function handleJoinClassroom() {
   }
 }
 
+function openJoinPasswordModal() {
+  if (!searchedClassroom.value) {
+    message.warning('请先查询班级')
+    return
+  }
+  const passwordState = { value: '' }
+  Modal.confirm({
+    title: '请输入加入班级密码',
+    content: () =>
+      h(Input.Password, {
+        value: passwordState.value,
+        maxlength: 6,
+        placeholder: '请输入 6 位加入密码',
+        autofocus: true,
+        'onUpdate:value': (value: string) => {
+          passwordState.value = value
+        }
+      }),
+    okText: '加入',
+    cancelText: '取消',
+    async onOk() {
+      if (!passwordState.value.trim()) {
+        message.warning('请输入加入班级密码')
+        return Promise.reject()
+      }
+      await handleJoinClassroom(passwordState.value)
+    }
+  })
+}
+
 async function showDetail(classroom: ClassroomVO) {
   detailDrawerOpen.value = true
   detailLoading.value = true
@@ -325,6 +370,12 @@ async function showDetail(classroom: ClassroomVO) {
   } finally {
     detailLoading.value = false
   }
+}
+
+void showDetail
+
+function enterClassroom(classroom: ClassroomVO) {
+  void router.push(`/classroom/${classroom.id}`)
 }
 
 function confirmStatusChange(record: ClassroomVO) {
@@ -518,23 +569,17 @@ function classCover(record: ClassroomVO) {
         <div class="join-controls">
           <a-input v-model:value="joinForm.code" class="join-input" placeholder="输入班级码" allow-clear />
           <a-button :loading="joinLoading" @click="handleSearchClassroom">查询班级</a-button>
-          <a-input-password
-            v-model:value="joinForm.joinPassword"
-            class="join-input"
-            placeholder="输入加入密码"
-            @pressEnter="handleJoinClassroom"
-          />
-          <a-button type="primary" :loading="joinLoading" @click="handleJoinClassroom">加入</a-button>
         </div>
         <div v-if="searchedClassroom" class="search-result">
           <img :src="classCover(searchedClassroom)" alt="" />
-          <div>
+          <div class="search-result-main">
             <strong>{{ searchedClassroom.name }}</strong>
             <span>{{ searchedClassroom.teacherName || '暂无老师信息' }}</span>
           </div>
           <a-tag :color="statusColor(searchedClassroom.status)">
             {{ statusText(searchedClassroom.status) }}
           </a-tag>
+          <a-button type="primary" :loading="joinLoading" @click="openJoinPasswordModal">加入</a-button>
         </div>
       </section>
 
@@ -550,7 +595,7 @@ function classCover(record: ClassroomVO) {
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'classroom'">
-                <div class="class-info">
+                <div class="class-info class-link" @click="enterClassroom(record)">
                   <img :src="classCover(record)" alt="" />
                   <div>
                     <strong>{{ record.name }}</strong>
@@ -566,11 +611,12 @@ function classCover(record: ClassroomVO) {
               </template>
               <template v-else-if="column.key === 'join'">
                 <span>{{ record.joinEnabled === 1 ? '允许加入' : '关闭加入' }}</span>
+                <div class="muted">加入密码：{{ record.joinPassword || '-' }}</div>
                 <div class="muted">{{ formatDate(record.joinExpireTime) }}</div>
               </template>
               <template v-else-if="column.key === 'action'">
                 <a-space wrap>
-                  <a-button size="small" @click="showDetail(record)">
+                  <a-button size="small" @click="enterClassroom(record)">
                     <template #icon><EyeOutlined /></template>
                     详情
                   </a-button>
@@ -605,7 +651,7 @@ function classCover(record: ClassroomVO) {
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'classroom'">
-                <div class="class-info">
+                <div class="class-info class-link" @click="enterClassroom(record)">
                   <img :src="classCover(record)" alt="" />
                   <div>
                     <strong>{{ record.name }}</strong>
@@ -624,7 +670,7 @@ function classCover(record: ClassroomVO) {
               </template>
               <template v-else-if="column.key === 'action'">
                 <a-space wrap>
-                  <a-button size="small" @click="showDetail(record)">
+                  <a-button size="small" @click="enterClassroom(record)">
                     <template #icon><EyeOutlined /></template>
                     详情
                   </a-button>
@@ -671,10 +717,20 @@ function classCover(record: ClassroomVO) {
             <a-switch v-model:checked="classroomForm.joinEnabled" />
           </a-form-item>
         </div>
+        <a-form-item label="加入密码" required>
+          <a-input
+            v-model:value="classroomForm.joinPassword"
+            :maxlength="6"
+            show-count
+            placeholder="请输入 6 位数字或字母"
+          />
+        </a-form-item>
         <a-form-item label="加入截止时间">
           <a-date-picker
             v-model:value="classroomForm.joinExpireTime"
             show-time
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            format="YYYY-MM-DD HH:mm:ss"
             class="full-input"
             placeholder="不设置则长期有效"
           />
@@ -708,10 +764,20 @@ function classCover(record: ClassroomVO) {
             <a-switch v-model:checked="classroomForm.joinEnabled" />
           </a-form-item>
         </div>
+        <a-form-item label="当前加入密码">
+          <a-input
+            v-model:value="classroomForm.joinPassword"
+            :maxlength="6"
+            show-count
+            placeholder="请输入 6 位数字或字母"
+          />
+        </a-form-item>
         <a-form-item label="加入截止时间">
           <a-date-picker
             v-model:value="classroomForm.joinExpireTime"
             show-time
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            format="YYYY-MM-DD HH:mm:ss"
             class="full-input"
             placeholder="不设置则长期有效"
           />
@@ -851,7 +917,7 @@ function classCover(record: ClassroomVO) {
 
 .join-controls {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) auto minmax(160px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1fr) auto;
   gap: 10px;
   align-items: center;
 }
@@ -866,6 +932,10 @@ function classCover(record: ClassroomVO) {
   align-items: center;
   gap: 10px;
   padding-top: 4px;
+}
+
+.search-result-main {
+  flex: 1;
 }
 
 .search-result img,
@@ -907,6 +977,10 @@ function classCover(record: ClassroomVO) {
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.class-link {
+  cursor: pointer;
 }
 
 .class-info strong,

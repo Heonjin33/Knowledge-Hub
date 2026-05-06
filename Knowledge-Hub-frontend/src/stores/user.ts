@@ -46,12 +46,11 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function handleLogout() {
-    try {
-      await userApi.logout()
-    } finally {
-      loginUser.value = null
-      userProfile.value = null
-    }
+    loginUser.value = null
+    userProfile.value = null
+    userApi.logout().catch(error => {
+      console.error('Logout request failed:', error)
+    })
   }
 
   function clearUser() {

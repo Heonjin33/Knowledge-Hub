@@ -5,7 +5,7 @@
 ## 功能总览
 
 - 用户账号：账号注册、账号密码登录、邮箱验证码登录、找回密码、修改密码、个人资料维护、头像上传。
-- 班级空间：教师创建班级、编辑班级、启停班级、删除班级、学生通过班级码加入、退出班级、学生列表管理、成员备注、助教身份设置。
+- 班级空间：教师创建班级、编辑班级、启停班级、删除班级、学生通过班级码加入、退出班级、学生列表管理、成员备注、助教身份设置；班级空间内支持公告、共享文件、文件预览、成员头像墙和班级日历。
 - AI 助教：多轮会话、会话列表、会话重命名、会话删除、历史消息分页、SSE 流式回答、Redis 对话记忆、AI 自动生成会话标题。
 - RAG 知识库：管理员上传 docx 文档、文档列表、文档入库、Qdrant 向量存储、召回测试、AI 对话隐藏增强、AI 回复引用信息落库。
 - 权限控制：普通用户、教师、管理员角色区分；RAG 管理入口仅管理员可见。
@@ -32,9 +32,13 @@ AI 助教面向考研英语辅导场景，支持多轮对话、历史会话切�
 
 ### 班级管理
 
-教师可以创建和管理班级，学生可以通过班级码加入学习空间。班级模块支持创建、编辑、启停、成员管理、备注和助教身份设置。
+教师可以创建和管理班级，学生可以通过班级码加入学习空间。班级模块支持创建、编辑、启停、成员管理、备注、助教身份设置，并可进入班级空间查看公告、共享文件、成员和日历。
 
 ![班级管理](Docs/assets/screenshots/classroom.png)
+
+### 班级空间
+
+![班级空间](Docs/assets/screenshots/classroom-space.png)
 
 ### RAG 知识库管理
 
@@ -60,13 +64,28 @@ AI 助教面向考研英语辅导场景，支持多轮对话、历史会话切�
 
 班级模块服务于教师和学生的学习组织关系：
 
-- 教师创建班级，生成班级码和加入密码。
-- 教师可编辑班级名称、简介、封面、人数上限、加入开关和过期时间。
+- 教师创建班级，生成班级码，并可设置 6 位加入密码。
+- 教师可编辑班级名称、简介、封面、人数上限、加入开关、加入密码和过期时间。
 - 教师可查看创建的班级列表和学生列表。
 - 教师可移除学生、修改学生备注、设置或取消助教身份。
 - 学生可通过班级码和加入密码加入班级。
 - 学生可查看已加入班级、修改自己的班级备注、退出班级。
+- 班级空间支持公告发布、编辑、撤回、删除、已读标记和阅读状态统计。
+- 班级空间支持共享文件上传、下载、删除；图片和 PDF 可在线预览，其他格式提示下载。
+- 班级空间成员区域以头像和群备注展示，完整成员列表支持滚动加载。
+- 班级日历支持考试、课程、作业、其他四类事件，用不同颜色展示缩略图和完整日历。
 - 管理员拥有更高权限，可参与班级管理。
+
+班级空间权限边界：
+
+| 能力 | 权限 |
+|------|------|
+| 查看班级空间 | 班级正常成员或管理员 |
+| 上传/删除共享文件 | 老师或管理员 |
+| 下载/预览共享文件 | 班级正常成员或管理员 |
+| 发布公告 | 老师、助教或管理员 |
+| 查看公告阅读状态 | 老师或管理员 |
+| 新增/编辑/删除日历事件 | 老师或管理员 |
 
 ### 3. AI 助教
 
@@ -166,6 +185,8 @@ RAG 知识库为 AI 助教提供后端增强能力。
 knowledge-hub
 ├── Docs/                                  # 项目文档
 │   └── AI助教智能辅导模块/
+│   └── 班级模块/
+│   └── 用户模块/
 ├── Knowledge-Hub-frontend/                # Vue 前端
 │   ├── src/api/                           # 前端接口封装
 │   ├── src/components/layout/             # 主布局
@@ -208,8 +229,15 @@ knowledge-hub
 sql/create_table_user.sql
 sql/create_table_email_verification.sql
 sql/create_table_classroom.sql
+sql/create_table_class_space.sql
 sql/create_AI_chat.sql
 sql/create_table_rag_document.sql
+```
+
+如果是从旧版本数据库升级，需要额外执行：
+
+```bash
+sql/alter_classroom_join_password.sql
 ```
 
 ### 2. 修改后端配置
@@ -264,75 +292,8 @@ cd Knowledge-Hub-frontend
 npm run build
 ```
 
-## 主要接口
-
-### 用户模块
-
-- `POST /api/user/register`：注册
-- `POST /api/user/loginByAccount`：账号密码登录
-- `POST /api/user/loginByEmail`：邮箱验证码登录
-- `GET /api/user/get/login`：获取当前登录用户
-- `GET /api/user/get`：获取个人资料
-- `PUT /api/user/update`：修改个人资料
-- `PUT /api/user/update/password`：修改密码
-- `PUT /api/user/forget/password`：找回密码
-- `POST /api/email/sendCode`：发送邮箱验证码
-
-### 班级模块
-
-- `POST /api/classroom/create`：创建班级
-- `POST /api/classroom/teacher/list`：教师创建的班级列表
-- `PUT /api/classroom/update`：编辑班级
-- `POST /api/classroom/join`：加入班级
-- `POST /api/classroom/my/list`：我加入的班级列表
-- `POST /api/classroom/exit`：退出班级
-- `POST /api/classroom/{classId}/students`：学生列表
-- `POST /api/classroom/remove-student`：移除学生
-- `POST /api/classroom/assistant/set`：设置助教
-- `POST /api/classroom/assistant/cancel`：取消助教
-
-### AI 助教模块
-
-- `POST /api/ai/add`：创建 AI 会话
-- `POST /api/ai/chat/stream`：AI 流式对话
-- `POST /api/ai/delete`：删除会话
-- `POST /api/ai/conversation/rename`：重命名会话
-- `GET /api/ai/conversation/list`：会话列表
-- `GET /api/ai/conversation/history/{conversationId}`：分页查询会话历史
-
-### RAG 管理模块
-
-- `POST /api/admin/rag/documents/upload`：上传知识文档
-- `GET /api/admin/rag/documents/list`：知识文档列表
-- `POST /api/admin/rag/documents/{documentId}/ingest`：文档入库
-- `POST /api/admin/rag/search-test`：召回测试
-
-## 相关文档
-
-- [AI 助教智能辅导模块开发计划](Docs/AI助教智能辅导模块/AI助教智能辅导模块开发计划.md)
-- [RAG 知识库与 AI 对话融合开发沉淀](Docs/AI助教智能辅导模块/RAG知识库与AI对话融合开发沉淀.md)
-- [用户模块 API 需求文档](Docs/用户模块/用户模块API需求文档.md)
-- [用户模块 API 接口文档（前端版）](Docs/用户模块/用户模块API接口文档（前端版）.md)
-
 ## 作者与版权
 
 Copyright © Hyeonjin.
 
 GitHub：[https://github.com/Heonjin33](https://github.com/Heonjin33)
-
-## 当前边界
-
-- RAG 文档当前仅支持 docx。
-- 文档入库当前为手动触发，尚未接入异步任务队列。
-- RAG 暂未按班级、课程或用户权限过滤知识片段。
-- `reference_docs` 已后端落库，但前端不展示。
-- 当前召回使用 Qdrant 原始相似度排序，暂未接入 rerank。
-
-## 后续方向
-
-- 支持 PDF、Markdown、TXT 等更多资料格式。
-- 文档入库改造为异步任务，增加进度展示。
-- 增加知识库文档删除，并同步删除 Qdrant point。
-- 将 RAG metadata 扩展到班级和课程维度，实现权限过滤。
-- 引入 rerank 或混合检索，提高召回质量。
-- 增加 AI 回答质量评估与 RAG 召回评测用例。

@@ -54,7 +54,7 @@ async function handleLogout() {
       try {
         await userStore.handleLogout()
         message.success('已退出登录')
-        router.push('/login')
+        window.location.replace('/login')
       } catch {
         message.error('退出失败')
       }

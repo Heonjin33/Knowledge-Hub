@@ -29,3 +29,23 @@ npm run build
 ## API 基础地址
 - 开发环境：`http://localhost:8123/api`
 - 后端接口使用 Session + Redis 维持登录状态
+
+## 主要页面
+
+- `/login`：登录页
+- `/register`：注册页
+- `/forgot-password`：找回密码
+- `/`：首页工作台
+- `/ai-assistant`：AI 助教
+- `/classroom`：我的班级
+- `/classroom/:classId`：班级空间，包含公告、共享文件、成员头像墙和班级日历
+- `/admin/rag`：RAG 知识库管理，仅管理员可见
+- `/profile`：个人资料
+
+## 班级空间前端说明
+
+- `src/api/classspace.ts` 封装班级空间接口。
+- `src/types/classspace.ts` 定义公告、共享文件、日历事件等类型。
+- `src/views/classroom/detail.vue` 实现班级空间页面。
+- 图片和 PDF 文件支持预览，其他格式点击预览时提示“暂不支持预览，请下载”。
+- 退出登录使用 `window.location.replace('/login')`，确保退出后立即回到登录页。

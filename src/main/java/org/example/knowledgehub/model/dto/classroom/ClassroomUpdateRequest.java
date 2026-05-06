@@ -42,9 +42,19 @@ public class ClassroomUpdateRequest implements Serializable {
     private Integer joinEnabled;
 
     /**
+     * 教师更新后的 6 位班级加入密码；为空或未传时不修改当前密码。
+     */
+    private String joinPassword;
+
+    /**
      * 加入截止时间。
      */
     private LocalDateTime joinExpireTime;
+
+    /**
+     * 是否更新加入截止时间。为 true 时，即使 joinExpireTime 为 null 也会清空原截止时间。
+     */
+    private Boolean updateJoinExpireTime;
 
     private static final long serialVersionUID = 1L;
 }

@@ -115,12 +115,13 @@ async function handleSubmit() {
   
   loading.value = true
   try {
+    const account = userStore.loginUser?.account
     await userApi.updatePassword(formState)
     message.success('密码修改成功，请重新登录')
     await userStore.handleLogout()
     router.replace({
       path: '/login',
-      query: { autoFill: 'true', account: userStore.loginUser?.account }
+      query: { autoFill: 'true', account }
     })
   } catch (error: unknown) {
     message.error(error instanceof Error ? error.message : '修改失败')

@@ -39,6 +39,11 @@ public class Classroom implements Serializable {
     private String joinPasswordHash;
 
     /**
+     * 当前班级加入密码明文，仅用于教师查看和管理，学生加入时仍通过哈希字段校验。
+     */
+    private String joinPassword;
+
+    /**
      * 班级创建者用户 ID。
      */
     private Long teacherId;

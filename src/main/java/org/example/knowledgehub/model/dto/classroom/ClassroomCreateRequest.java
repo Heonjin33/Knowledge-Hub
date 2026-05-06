@@ -37,6 +37,11 @@ public class ClassroomCreateRequest implements Serializable {
     private Integer joinEnabled;
 
     /**
+     * 教师自定义的 6 位班级加入密码；为空时后端自动生成 6 位密码。
+     */
+    private String joinPassword;
+
+    /**
      * 加入截止时间，null 表示长期有效。
      */
     private LocalDateTime joinExpireTime;
