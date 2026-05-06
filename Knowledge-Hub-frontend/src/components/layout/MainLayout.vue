@@ -118,6 +118,12 @@ async function handleLogout() {
       <div class="content-wrapper">
         <RouterView />
       </div>
+      <footer class="copyright-footer">
+        Copyright © Hyeonjin.
+        <a href="https://github.com/Heonjin33" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+      </footer>
     </a-layout-content>
   </a-layout>
 </template>
@@ -219,5 +225,19 @@ async function handleLogout() {
 .content-wrapper {
   max-width: 1400px;
   margin: 0 auto;
+}
+
+.copyright-footer {
+  max-width: 1400px;
+  margin: 20px auto 0;
+  padding: 12px 0 4px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.copyright-footer a {
+  color: var(--color-primary);
+  font-weight: 500;
 }
 </style>
