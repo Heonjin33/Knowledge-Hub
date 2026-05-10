@@ -1,4 +1,4 @@
-package org.example.knowledgehub.ai;
+package org.example.knowledgehub.ai.AiChatGenerator;
 
 import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.SystemMessage;

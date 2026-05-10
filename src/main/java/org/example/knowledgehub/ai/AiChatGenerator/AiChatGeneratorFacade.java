@@ -1,8 +1,9 @@
-package org.example.knowledgehub.ai;
+package org.example.knowledgehub.ai.AiChatGenerator;
 
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.example.knowledgehub.ai.RagReferenceContext;
 import org.example.knowledgehub.ai.utils.TokenCounterListener;
 import org.example.knowledgehub.model.entity.TitleResult;
 import org.example.knowledgehub.model.enums.ChatMessageTypeEnum;
@@ -32,7 +33,7 @@ public class AiChatGeneratorFacade {
      * @return 返回流式输出结果
      */
     public Flux<String> generateChat(String userMessage, Long conversationId, Long userId){
-        AiChatGeneratorService aiChatGeneratorService = aiChatGeneratorServiceFactory.getAiChatGeneratorService();
+        AiChatGeneratorService aiChatGeneratorService = aiChatGeneratorServiceFactory.createChatService();
         Flux<String> result = aiChatGeneratorService.generateChatMessage(userMessage, conversationId);
 
         // 收集流式输出的token
@@ -65,7 +66,7 @@ public class AiChatGeneratorFacade {
      * @return 标题
      */
     public TitleResult getConversationTitle(String userMessage){
-        AiChatGeneratorService conversationTitle = aiChatGeneratorServiceFactory.getConversationTitle();
+        AiChatGeneratorService conversationTitle = aiChatGeneratorServiceFactory.createConversationTitleService();
         TitleResult result = new TitleResult();
         // AI 返回会话标题
         result.setTitle(conversationTitle.generateConversationTitle(userMessage));
