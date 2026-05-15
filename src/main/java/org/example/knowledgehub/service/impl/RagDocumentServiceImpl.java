@@ -3,20 +3,19 @@ package org.example.knowledgehub.service.impl;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import dev.langchain4j.data.document.Document;
-import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
-import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
-import dev.langchain4j.data.document.parser.apache.poi.ApachePoiDocumentParser;
-import dev.langchain4j.data.document.splitter.DocumentSplitters;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
-import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.example.knowledgehub.ai.rag.annotation.ChunkMetadataAnnotator;
+import org.example.knowledgehub.ai.rag.chunking.SemanticChunker;
+import org.example.knowledgehub.ai.rag.model.SemanticChunk;
+import org.example.knowledgehub.ai.rag.model.StructuredDocument;
+import org.example.knowledgehub.ai.rag.parser.AcademicDocumentParser;
 import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
@@ -68,16 +67,6 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     private static final int MAX_FILE_SIZE = 20 * 1024 * 1024;
 
     /**
-     * 文档切片目标长度，值越大单片上下文越多，但召回精度会下降。
-     */
-    private static final int SPLIT_MAX_SEGMENT_SIZE = 800;
-
-    /**
-     * 相邻切片重叠长度，用于避免知识点刚好被边界切断。
-     */
-    private static final int SPLIT_OVERLAP_SIZE = 100;
-
-    /**
      * 阿里云百炼 OpenAI 兼容 embedding 接口限制单次最多 10 条文本。
      */
     private static final int EMBEDDING_BATCH_SIZE = 10;
@@ -110,6 +99,15 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
 
     @Resource
     private RagConfig ragConfig;
+
+    @Resource
+    private AcademicDocumentParser academicDocumentParser;
+
+    @Resource
+    private SemanticChunker semanticChunker;
+
+    @Resource
+    private ChunkMetadataAnnotator chunkMetadataAnnotator;
 
     /**
      * 上传知识文档。
@@ -202,31 +200,43 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
             Path filePath = Path.of(ragDocument.getFilePath());
             ThrowUtils.throwIf(!Files.exists(filePath), ErrorCode.NOT_FOUND_ERROR, "知识文档文件不存在");
 
-            // 解析 docx 文档，并按照段落/句子等语义边界递归切片。
-            Document document = FileSystemDocumentLoader.loadDocument(filePath, new ApachePoiDocumentParser());
-            DocumentSplitter splitter = DocumentSplitters.recursive(SPLIT_MAX_SEGMENT_SIZE, SPLIT_OVERLAP_SIZE);
-            List<TextSegment> rawSegments = splitter.split(document);
+            // 步骤1: 使用 AcademicDocumentParser 解析 DOCX，保留文档结构。
+            StructuredDocument structuredDoc = academicDocumentParser.parseDocx(filePath);
+            log.info("Parsed document '{}': {} sections, {} blocks",
+                    ragDocument.getOriginalName(),
+                    structuredDoc.getSections().size(),
+                    structuredDoc.allBlocks().size());
 
-            // 为每个切片补充 documentId、fileName、chunkIndex，方便召回测试和后续权限过滤。
-            List<TextSegment> segments = enrichSegments(rawSegments, ragDocument);
+            // 步骤2: 使用 SemanticChunker 按语义边界分块。
+            List<SemanticChunk> rawChunks = semanticChunker.chunk(structuredDoc);
+            log.info("Split into {} semantic chunks", rawChunks.size());
+
+            // 步骤3: 使用 ChunkMetadataAnnotator 调用 LLM 标注元数据，
+            // 标注后的 chunk.content 追加【摘要】和【关键词】前缀。
+            List<SemanticChunk> annotatedChunks = chunkMetadataAnnotator.annotate(rawChunks);
+            log.info("LLM annotation complete: {} chunks annotated", annotatedChunks.size());
+
+            // 将 SemanticChunk 转换为 LangChain4j TextSegment 以复用 embedding 流水线。
+            List<TextSegment> segments = toTextSegments(annotatedChunks, ragDocument);
 
             log.info("RAG document {} split into {} segments", documentId, segments.size());
             int vectorCount = 0;
-            for (int fromIndex = 0; fromIndex < segments.size(); fromIndex += EMBEDDING_BATCH_SIZE) {
-                int toIndex = Math.min(fromIndex + EMBEDDING_BATCH_SIZE, segments.size());
-                List<TextSegment> batch = segments.subList(fromIndex, toIndex);
+            for (int batchStart = 0; batchStart < segments.size(); batchStart += EMBEDDING_BATCH_SIZE) {
+                int batchEnd = Math.min(batchStart + EMBEDDING_BATCH_SIZE, segments.size());
+                List<TextSegment> batch = segments.subList(batchStart, batchEnd);
 
                 // 分批调用 embedding，避免超过阿里云百炼接口每批 10 条文本的限制。
                 List<Embedding> embeddings = embeddingModel.embedAll(batch).content();
 
                 // 使用稳定 point ID，失败后重试同一文档同一切片会覆盖同一个向量，减少重复数据。
+                final int finalBatchStart = batchStart;
                 List<String> ids = batch.stream()
-                        .map(segment -> buildEmbeddingId(documentId, segment.metadata().getInteger("chunkIndex")))
+                        .map(segment -> buildEmbeddingId(documentId, finalBatchStart + batch.indexOf(segment)))
                         .toList();
                 embeddingStore.addAll(ids, embeddings, batch);
 
                 vectorCount += embeddings.size();
-                log.info("Ingested RAG document {} segments: {}/{}", documentId, toIndex, segments.size());
+                log.info("Ingested RAG document {} segments: {}/{}", documentId, batchEnd, segments.size());
             }
 
             RagDocument update = new RagDocument();
@@ -289,21 +299,34 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     }
 
     /**
-     * 为切片补充元数据，并把文件名拼到文本前面提升召回可解释性。
+     * 将 LLM 标注后的 SemanticChunk 列表转换为 LangChain4j TextSegment 列表，
+     * 附加 documentId、fileName、chunkIndex 以及语义元数据（topic、intent 等）到 metadata 中。
+     * 这些元数据会在入库时随向量一起存入 Qdrant payload。
      *
-     * @param rawSegments 原始切片列表
-     * @param document    知识文档记录
-     * @return 补充元数据后的切片列表
+     * @param annotatedChunks 已标注的 SemanticChunk 列表
+     * @param document       知识文档记录
+     * @return LangChain4j TextSegment 列表
      */
-    private List<TextSegment> enrichSegments(List<TextSegment> rawSegments, RagDocument document) {
-        List<TextSegment> result = new ArrayList<>(rawSegments.size());
-        for (int i = 0; i < rawSegments.size(); i++) {
-            TextSegment segment = rawSegments.get(i);
-            Metadata metadata = segment.metadata().copy()
-                    .put("documentId", document.getId())
-                    .put("fileName", document.getOriginalName())
-                    .put("chunkIndex", i);
-            String text = document.getOriginalName() + "\n" + segment.text();
+    private List<TextSegment> toTextSegments(List<SemanticChunk> annotatedChunks, RagDocument document) {
+        List<TextSegment> result = new ArrayList<>(annotatedChunks.size());
+        for (int i = 0; i < annotatedChunks.size(); i++) {
+            SemanticChunk chunk = annotatedChunks.get(i);
+
+            // 构建完整的 metadata map：基础字段 + LLM 标注字段（加 meta_ 前缀）。
+            Map<String, String> metadataMap = new LinkedHashMap<>();
+            metadataMap.put("documentId", String.valueOf(document.getId()));
+            metadataMap.put("fileName", document.getOriginalName());
+            metadataMap.put("chunkIndex", String.valueOf(i));
+            metadataMap.put("chunkId", chunk.getChunkId() != null ? chunk.getChunkId() : "");
+            metadataMap.put("headingPath", chunk.getHeadingPath() != null ? chunk.getHeadingPath() : "");
+            metadataMap.put("parentTitle", chunk.getParentTitle() != null ? chunk.getParentTitle() : "");
+
+            if (chunk.getMetadata() != null && !chunk.getMetadata().isEmpty()) {
+                chunk.getMetadata().forEach((key, value) -> metadataMap.put("meta_" + key, value));
+            }
+
+            Metadata metadata = Metadata.from(metadataMap);
+            String text = document.getOriginalName() + "\n" + chunk.getContent();
             result.add(TextSegment.from(text, metadata));
         }
         return result;

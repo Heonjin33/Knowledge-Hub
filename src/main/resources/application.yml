@@ -25,11 +25,21 @@ spring:
       max-request-size: 25MB
 server:
   port: 8123
+  shutdown: graceful
   servlet:
     context-path: /api
     session:
       cookie:
         max-age: 2592000 # cookie 30 天过期
+  # 优雅停机：关闭时等待处理中的请求完成，最多等 60 秒后强制中断
+  timeout: 60s
+  tomcat:
+    # Tomcat 关闭时强制中断前等待的时间（优雅停机用）
+    shutdown: graceful
+    # 等待所有请求处理完成的最长时间
+    threads:
+      max-keep-alive-requests: 0
+    connection-timeout: 5000
 
 # springdoc-openapi
 springdoc:
@@ -55,3 +65,31 @@ mybatis-plus:
       logic-delete-field: isDelete
       logic-delete-value: 1
       logic-not-delete-value: 0
+
+# RAG 知识库配置
+rag:
+  chunker:
+    min-size: 100
+    target-size: 800
+    max-size: 1500
+    subheading-bonus: 200
+  annotation:
+    batch-size: 3
+    max-summary-length: 100
+    min-keywords: 3
+
+# Langchain4j ChatModel 配置（prototype，多并发安全）
+langchain4j:
+  open-ai:
+    chat-model:
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:sk-test}
+      model-name: ${DEEPSEEK_CHAT_MODEL:deepseek-v4-flash}
+      log-requests: false
+      log-responses: false
+    streaming-chat-model:
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:sk-test}
+      model-name: ${DEEPSEEK_CHAT_MODEL:deepseek-v4-flash}
+      log-requests: false
+      log-responses: false
