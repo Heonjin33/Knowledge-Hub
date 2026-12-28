@@ -1,214 +1,231 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
+import { ArrowRightOutlined, DatabaseOutlined, MessageOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { RouterLink } from 'vue-router'
 import { useUserStore } from '@/stores'
-import { getAvatarPlaceholder } from '@/utils/helpers'
 
 const userStore = useUserStore()
-const loading = ref(true)
-
-onMounted(async () => {
-  try {
-    await userStore.fetchLoginUser()
-  } finally {
-    loading.value = false
-  }
+onMounted(() => {
+  void userStore.fetchLoginUser()
 })
+
+const destinations = computed(() => [
+  {
+    to: '/classroom',
+    title: '我的班级',
+    description: '查看班级公告、共享文件和日历',
+    icon: TeamOutlined,
+  },
+  {
+    to: '/profile',
+    title: '个人资料',
+    description: '管理个人信息和账号安全',
+    icon: UserOutlined,
+  },
+  ...(userStore.isAdmin ? [{
+    to: '/admin/rag',
+    title: 'RAG 知识库',
+    description: '管理文档、知识入库和检索测试',
+    icon: DatabaseOutlined,
+  }] : []),
+])
 </script>
 
 <template>
   <div class="home-page">
-    <a-spin :spinning="loading">
-      <div class="welcome-section">
-        <div class="welcome-content">
-          <h1 class="welcome-title">
-            欢迎回来，{{ userStore.userNickname || '知友' }}！
-          </h1>
-          <p class="welcome-subtitle">
-            探索知识，启迪智慧，成就未来
-          </p>
+    <header class="home-head">
+      <h1 class="page-title">学习工作台</h1>
+      <p class="page-subtitle">进入班级空间、查阅学习资料，或向 AI 助教提问。</p>
+    </header>
+
+    <div class="home-grid">
+      <section class="study-feature" aria-labelledby="study-title">
+        <div class="feature-copy">
+          <MessageOutlined class="feature-icon" aria-hidden="true" />
+          <h2 id="study-title">AI 助教</h2>
+          <p>带着一道题、一段课堂内容或一个概念开始。你可以在会话里继续追问，或回看历史对话。</p>
+          <RouterLink to="/ai-assistant" class="feature-link">
+            打开 AI 助教
+            <ArrowRightOutlined aria-hidden="true" />
+          </RouterLink>
         </div>
-        
-        <div class="user-avatar-large">
-          <a-avatar
-            :src="userStore.userAvatar || getAvatarPlaceholder(userStore.userNickname)"
-            :size="80"
-          />
-        </div>
-      </div>
-      
-      <div class="dashboard-grid">
-        <div class="dashboard-card">
-          <div class="card-icon card-icon-purple">
-            <BookOutlined />
-          </div>
-          <div class="card-content">
-            <h3>我的课程</h3>
-            <p class="card-description">开始学习之旅</p>
-          </div>
-        </div>
-        
-        <div class="dashboard-card">
-          <div class="card-icon card-icon-blue">
-            <TeamOutlined />
-          </div>
-          <div class="card-content">
-            <h3>学习小组</h3>
-            <p class="card-description">与同伴一起进步</p>
-          </div>
-        </div>
-        
-        <div class="dashboard-card">
-          <div class="card-icon card-icon-green">
-            <TrophyOutlined />
-          </div>
-          <div class="card-content">
-            <h3>学习成就</h3>
-            <p class="card-description">查看你的进步</p>
-          </div>
-        </div>
-        
-        <div class="dashboard-card">
-          <div class="card-icon card-icon-orange">
-            <HeartOutlined />
-          </div>
-          <div class="card-content">
-            <h3>我的收藏</h3>
-            <p class="card-description">珍藏喜欢的知识</p>
-          </div>
-        </div>
-      </div>
-    </a-spin>
+      </section>
+
+      <section class="study-index" aria-labelledby="index-title">
+        <h2 id="index-title">学习与管理</h2>
+        <ul>
+          <li v-for="item in destinations" :key="item.to">
+            <RouterLink :to="item.to" class="index-row">
+              <component :is="item.icon" class="index-icon" aria-hidden="true" />
+              <span>
+                <strong>{{ item.title }}</strong>
+                <span class="index-description">{{ item.description }}</span>
+              </span>
+              <ArrowRightOutlined class="index-arrow" aria-hidden="true" />
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </div>
   </div>
 </template>
 
-<script lang="ts">
-import {
-  BookOutlined,
-  TeamOutlined,
-  TrophyOutlined,
-  HeartOutlined
-} from '@ant-design/icons-vue'
-
-export default {
-  components: {
-    BookOutlined,
-    TeamOutlined,
-    TrophyOutlined,
-    HeartOutlined
-  }
-}
-</script>
-
 <style scoped>
 .home-page {
-  padding: 8px;
+  padding-top: 16px;
 }
 
-.welcome-section {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  border-radius: var(--radius-lg);
-  padding: 40px;
-  color: white;
-  margin-bottom: 24px;
+.home-head {
+  margin-bottom: 28px;
 }
 
-.welcome-title {
-  font-size: 32px;
-  font-weight: 600;
+.home-head .page-title {
+  font-size: clamp(28px, 4vw, 40px);
   margin-bottom: 8px;
 }
 
-.welcome-subtitle {
-  font-size: 16px;
-  opacity: 0.9;
-}
-
-.user-avatar-large :deep(.ant-avatar) {
-  border: 4px solid rgba(255, 255, 255, 0.3);
-}
-
-.dashboard-grid {
+.home-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
-  margin-bottom: 32px;
+  align-items: start;
 }
 
-.dashboard-card {
-  background: var(--color-bg-white);
-  border-radius: var(--radius-lg);
-  padding: 24px;
+.study-feature {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--color-border-light);
-  transition: all 0.3s ease;
-  cursor: pointer;
-}
-
-.dashboard-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-md);
-}
-
-.card-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
+  min-height: 296px;
   align-items: center;
-  justify-content: center;
-  font-size: 24px;
-  color: white;
-}
-
-.card-icon-purple {
-  background: linear-gradient(135deg, #7545E6 0%, #9b6ef0 100%);
-}
-
-.card-icon-blue {
-  background: linear-gradient(135deg, #005DFF 0%, #3d7fff 100%);
-}
-
-.card-icon-green {
-  background: linear-gradient(135deg, #52C41A 0%, #73d13d 100%);
-}
-
-.card-icon-orange {
-  background: linear-gradient(135deg, #FA8C16 0%, #ffc53d 100%);
-}
-
-.card-content h3 {
-  font-size: 16px;
-  font-weight: 600;
+  padding: 36px 40px;
+  border: 1px solid var(--color-border-light);
+  border-inline-start: 4px solid var(--color-accent-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-feature);
   color: var(--color-text-primary);
-  margin-bottom: 4px;
 }
 
-.card-description {
-  font-size: 13px;
+.feature-copy {
+  max-width: 420px;
+}
+
+.feature-icon {
+  display: inline-flex;
+  margin-bottom: 20px;
+  color: var(--color-primary);
+  font-size: 24px;
+}
+
+.feature-copy h2 {
+  margin-bottom: 8px;
+  color: inherit;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+}
+
+.feature-copy p {
+  margin-bottom: 24px;
   color: var(--color-text-secondary);
+  line-height: 1.7;
 }
 
-@media (max-width: 1024px) {
-  .dashboard-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.feature-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-bg-white);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background var(--ease-ui);
 }
 
-@media (max-width: 640px) {
-  .dashboard-grid {
-    grid-template-columns: 1fr;
+.feature-link:hover {
+  background: var(--color-primary-hover);
+  color: var(--color-bg-white);
+}
+
+.study-index {
+  padding: 24px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-white);
+}
+
+.study-index h2 {
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.study-index ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-index li + li {
+  border-top: 1px solid var(--color-border-light);
+}
+
+.index-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 72px;
+  align-items: center;
+  padding: 12px 8px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: background var(--ease-ui), color var(--ease-ui);
+}
+
+.index-row:hover {
+  background: var(--color-bg-gray);
+  color: var(--color-primary);
+}
+
+.index-row strong,
+.index-description {
+  display: block;
+}
+
+.index-row strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.index-description {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.index-icon,
+.index-arrow {
+  color: var(--color-text-light);
+  font-size: 16px;
+}
+
+@media (max-width: 740px) {
+  .home-page {
+    padding-top: 0;
   }
-  
-  .welcome-section {
-    flex-direction: column;
-    text-align: center;
-    gap: 24px;
+
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .study-feature {
+    min-height: auto;
+    padding: 24px;
+  }
+
+  .study-index {
+    padding: 16px;
   }
 }
 </style>

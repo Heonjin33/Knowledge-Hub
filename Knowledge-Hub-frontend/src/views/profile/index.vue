@@ -93,7 +93,7 @@ async function handleLogout() {
       
       <div class="profile-content">
         <a-descriptions
-          :column="2"
+          :column="{ xs: 1, sm: 2 }"
           bordered
           class="profile-descriptions"
         >
@@ -166,10 +166,10 @@ export default {
   justify-content: space-between;
   align-items: flex-start;
   background: var(--color-bg-white);
+  border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
   padding: 32px;
   margin-bottom: 24px;
-  box-shadow: var(--shadow-sm);
 }
 
 .avatar-section {
@@ -229,7 +229,8 @@ export default {
 @media (max-width: 640px) {
   .profile-header {
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
+    padding: 16px;
   }
   
   .profile-actions {
@@ -237,8 +238,7 @@ export default {
   }
   
   .avatar-section {
-    flex-direction: column;
-    text-align: center;
+    gap: 12px;
   }
 }
 </style>

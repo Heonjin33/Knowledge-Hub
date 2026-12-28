@@ -35,7 +35,6 @@ build/
 ### Frontend (Knowledge-Hub-frontend) ###
 Knowledge-Hub-frontend/node_modules/
 Knowledge-Hub-frontend/dist/
-Knowledge-Hub-frontend/index.html
 Knowledge-Hub-frontend/*.tsbuildinfo
 Knowledge-Hub-frontend/.env
 Knowledge-Hub-frontend/.env.local

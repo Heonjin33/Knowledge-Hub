@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import { LockOutlined, MailOutlined, SafetyOutlined } from '@ant-design/icons-vue'
+import AuthLayout from '@/components/layout/AuthLayout.vue'
 import { message } from 'ant-design-vue'
 import type { FormInstance } from 'ant-design-vue'
 import * as userApi from '@/api'
@@ -35,9 +37,9 @@ const passwordStrength = computed(() => {
 
 const strengthLabel = computed(() => {
   const level = passwordStrength.value
-  if (level <= 2) return { text: '弱', color: '#FF4D4F' }
-  if (level <= 3) return { text: '中等', color: '#FAAD14' }
-  return { text: '强', color: '#52C41A' }
+  if (level <= 2) return { text: '弱', color: 'var(--color-error)' }
+  if (level <= 3) return { text: '中等', color: '#986517' }
+  return { text: '强', color: 'var(--color-success)' }
 })
 
 const strengthPercent = computed(() => (passwordStrength.value / 5) * 100)
@@ -144,10 +146,6 @@ async function handleSubmit() {
   }
 }
 
-function goToLogin() {
-  router.push('/login')
-}
-
 onUnmounted(() => {
   if (countdownTimer) {
     clearInterval(countdownTimer)
@@ -156,417 +154,119 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="forgot-page">
-    <div class="forgot-container">
-      <div class="forgot-card">
-        <div class="forgot-header">
-          <div class="logo" @click="router.push('/')">
-            <div class="logo-icon">知</div>
-            <span class="logo-text">知学</span>
-          </div>
-          <h1 class="forgot-title">找回密码</h1>
-          <p class="forgot-subtitle">通过绑定邮箱验证身份并重置密码</p>
+  <AuthLayout title="找回密码" description="使用账号绑定的邮箱接收验证码并设置新密码。">
+    <a-form
+      ref="formRef"
+      :model="formState"
+      :rules="rules"
+      layout="vertical"
+      @finish="handleSubmit"
+    >
+      <a-form-item name="email" label="邮箱">
+        <div class="code-input-wrapper">
+          <a-input
+            v-model:value="formState.email"
+            type="email"
+            autocomplete="email"
+            placeholder="请输入绑定邮箱"
+            size="large"
+            :maxlength="100"
+          >
+            <template #prefix>
+              <MailOutlined aria-hidden="true" />
+            </template>
+          </a-input>
+          <a-button
+            size="large"
+            :loading="sendCodeLoading"
+            :disabled="countdown > 0"
+            @click="handleSendCode"
+          >
+            {{ countdown > 0 ? `${countdown}s后重试` : '获取验证码' }}
+          </a-button>
         </div>
+      </a-form-item>
 
-        <a-form
-          ref="formRef"
-          :model="formState"
-          :rules="rules"
-          layout="vertical"
-          @finish="handleSubmit"
-          class="forgot-form"
+      <a-form-item name="code" label="验证码">
+        <a-input
+          v-model:value="formState.code"
+          inputmode="numeric" autocomplete="one-time-code"
+          placeholder="请输入6位验证码"
+          size="large"
+          :maxlength="6"
         >
-          <a-form-item name="email" label="邮箱">
-            <div class="code-input-wrapper">
-              <a-input
-                v-model:value="formState.email"
-                placeholder="请输入绑定邮箱"
-                size="large"
-                :maxlength="100"
-              >
-                <template #prefix>
-                  <MailOutlined style="color: #8A919C" />
-                </template>
-              </a-input>
-              <a-button
-                size="large"
-                :loading="sendCodeLoading"
-                :disabled="countdown > 0"
-                @click="handleSendCode"
-                class="send-code-btn"
-              >
-                {{ countdown > 0 ? `${countdown}s后重试` : '获取验证码' }}
-              </a-button>
-            </div>
-          </a-form-item>
+          <template #prefix>
+            <SafetyOutlined aria-hidden="true" />
+          </template>
+        </a-input>
+      </a-form-item>
 
-          <a-form-item name="code" label="验证码">
-            <a-input
-              v-model:value="formState.code"
-              placeholder="请输入6位验证码"
-              size="large"
-              :maxlength="6"
-            >
-              <template #prefix>
-                <SafetyOutlined style="color: #8A919C" />
-              </template>
-            </a-input>
-          </a-form-item>
-
-          <a-form-item name="newPassword" label="新密码">
-            <a-input-password
-              v-model:value="formState.newPassword"
-              placeholder="请输入新密码"
-              size="large"
-              :maxlength="32"
-            >
-              <template #prefix>
-                <LockOutlined style="color: #8A919C" />
-              </template>
-            </a-input-password>
-            <div v-if="formState.newPassword" class="password-strength">
-              <div class="strength-bar">
-                <div
-                  class="strength-fill"
-                  :style="{ width: strengthPercent + '%', backgroundColor: strengthLabel.color }"
-                />
-              </div>
-              <span class="strength-text" :style="{ color: strengthLabel.color }">
-                {{ strengthLabel.text }}
-              </span>
-            </div>
-            <div class="password-hints">
-              <p class="hint-title">密码要求（至少满足3种）：</p>
-              <ul class="hint-list">
-                <li :class="{ active: passwordChecks.hasLength }">至少6个字符</li>
-                <li :class="{ active: passwordChecks.hasNumber }">包含数字</li>
-                <li :class="{ active: passwordChecks.hasUppercase }">包含大写字母</li>
-                <li :class="{ active: passwordChecks.hasLowercase }">包含小写字母</li>
-                <li :class="{ active: passwordChecks.hasSpecial }">包含特殊符号</li>
-              </ul>
-            </div>
-          </a-form-item>
-
-          <a-form-item name="confirmNewPassword" label="确认新密码">
-            <a-input-password
-              v-model:value="formState.confirmNewPassword"
-              placeholder="请再次输入新密码"
-              size="large"
-              :maxlength="32"
-            >
-              <template #prefix>
-                <LockOutlined style="color: #8A919C" />
-              </template>
-            </a-input-password>
-          </a-form-item>
-
-          <a-form-item>
-            <a-button
-              type="primary"
-              html-type="submit"
-              size="large"
-              block
-              :loading="loading"
-              class="forgot-btn"
-            >
-              重置密码
-            </a-button>
-          </a-form-item>
-        </a-form>
-
-        <div class="forgot-footer">
-          <span class="footer-text">想起密码了？</span>
-          <a @click="goToLogin" class="login-link">立即登录</a>
-        </div>
-      </div>
-
-      <div class="forgot-decoration">
-        <div class="decoration-content">
-          <h2>安全验证</h2>
-          <p>验证码仅发送至账号绑定邮箱</p>
-          <div class="security-steps">
-            <div class="step-item">
-              <div class="step-icon">1</div>
-              <div class="step-text">验证邮箱</div>
-            </div>
-            <div class="step-item">
-              <div class="step-icon">2</div>
-              <div class="step-text">设置新密码</div>
-            </div>
-            <div class="step-item">
-              <div class="step-icon">3</div>
-              <div class="step-text">重新登录</div>
-            </div>
+      <a-form-item name="newPassword" label="新密码">
+        <a-input-password
+          v-model:value="formState.newPassword"
+          autocomplete="new-password"
+          placeholder="请输入新密码"
+          size="large"
+          :maxlength="32"
+        >
+          <template #prefix>
+            <LockOutlined aria-hidden="true" />
+          </template>
+        </a-input-password>
+        <div v-if="formState.newPassword" class="password-strength">
+          <div class="strength-bar">
+            <div
+              class="strength-fill"
+              :style="{ width: strengthPercent + '%', backgroundColor: strengthLabel.color }"
+            />
           </div>
+          <span class="strength-text" :style="{ color: strengthLabel.color }">
+            {{ strengthLabel.text }}
+          </span>
         </div>
-      </div>
-    </div>
-  </div>
+        <div class="password-hints">
+          <p class="hint-title">密码要求（至少满足 3 项）</p>
+          <ul class="hint-list">
+            <li :class="{ active: passwordChecks.hasLength }">至少6个字符</li>
+            <li :class="{ active: passwordChecks.hasNumber }">包含数字</li>
+            <li :class="{ active: passwordChecks.hasUppercase }">包含大写字母</li>
+            <li :class="{ active: passwordChecks.hasLowercase }">包含小写字母</li>
+            <li :class="{ active: passwordChecks.hasSpecial }">包含特殊符号</li>
+          </ul>
+        </div>
+      </a-form-item>
+
+      <a-form-item name="confirmNewPassword" label="确认新密码">
+        <a-input-password
+          v-model:value="formState.confirmNewPassword"
+          autocomplete="new-password"
+          placeholder="请再次输入新密码"
+          size="large"
+          :maxlength="32"
+        >
+          <template #prefix>
+            <LockOutlined aria-hidden="true" />
+          </template>
+        </a-input-password>
+      </a-form-item>
+
+      <a-form-item>
+        <a-button
+          type="primary"
+          html-type="submit"
+          size="large"
+          block
+          :loading="loading"
+          class="auth-submit"
+        >
+          重置密码
+        </a-button>
+      </a-form-item>
+    </a-form>
+
+    <template #footer>
+      <span>想起密码了？</span>
+      <RouterLink to="/login">返回登录</RouterLink>
+    </template>
+  </AuthLayout>
 </template>
-
-<script lang="ts">
-import { LockOutlined, MailOutlined, SafetyOutlined } from '@ant-design/icons-vue'
-
-export default {
-  components: {
-    LockOutlined,
-    MailOutlined,
-    SafetyOutlined
-  }
-}
-</script>
-
-<style scoped>
-.forgot-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
-  padding: 20px;
-}
-
-.forgot-container {
-  display: flex;
-  width: 100%;
-  max-width: 960px;
-  background: var(--color-bg-white);
-  border-radius: 16px;
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  min-height: 600px;
-}
-
-.forgot-card {
-  flex: 1;
-  padding: 48px 40px;
-  max-width: 480px;
-}
-
-.forgot-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-
-.logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 24px;
-  cursor: pointer;
-}
-
-.logo-icon {
-  width: 44px;
-  height: 44px;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: 700;
-  font-size: 22px;
-}
-
-.logo-text {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  letter-spacing: 4px;
-}
-
-.forgot-title {
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  margin-bottom: 8px;
-}
-
-.forgot-subtitle {
-  font-size: 14px;
-  color: var(--color-text-secondary);
-}
-
-.forgot-form {
-  margin-bottom: 16px;
-}
-
-.code-input-wrapper {
-  display: flex;
-  gap: 12px;
-}
-
-.send-code-btn {
-  flex-shrink: 0;
-  min-width: 120px;
-  border-radius: var(--radius-md) !important;
-}
-
-.password-strength {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.strength-bar {
-  flex: 1;
-  height: 4px;
-  background: var(--color-border);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.strength-fill {
-  height: 100%;
-  transition: all 0.3s ease;
-}
-
-.strength-text {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.password-hints {
-  margin-top: 12px;
-  padding: 12px;
-  background: var(--color-bg-gray);
-  border-radius: var(--radius-md);
-}
-
-.hint-title {
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  margin-bottom: 8px;
-}
-
-.hint-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-
-.hint-list li {
-  font-size: 12px;
-  color: var(--color-text-light);
-  position: relative;
-  padding-left: 16px;
-}
-
-.hint-list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-border);
-}
-
-.hint-list li.active {
-  color: var(--color-success);
-}
-
-.hint-list li.active::before {
-  background: var(--color-success);
-}
-
-.forgot-btn {
-  height: 48px;
-  font-size: 16px;
-  font-weight: 500;
-  border-radius: var(--radius-pill) !important;
-  box-shadow: var(--shadow-primary);
-}
-
-.forgot-footer {
-  text-align: center;
-  margin-top: 24px;
-}
-
-.footer-text {
-  color: var(--color-text-secondary);
-}
-
-.login-link {
-  color: var(--color-primary);
-  font-weight: 500;
-  margin-left: 4px;
-  cursor: pointer;
-}
-
-.login-link:hover {
-  text-decoration: underline;
-}
-
-.forgot-decoration {
-  flex: 1;
-  background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-primary) 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  color: white;
-}
-
-.decoration-content {
-  text-align: center;
-}
-
-.decoration-content h2 {
-  font-size: 32px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-
-.decoration-content p {
-  font-size: 16px;
-  opacity: 0.9;
-  margin-bottom: 48px;
-}
-
-.security-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.step-item {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.step-icon {
-  width: 40px;
-  height: 40px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  font-size: 16px;
-}
-
-.step-text {
-  font-size: 16px;
-  font-weight: 500;
-}
-
-@media (max-width: 768px) {
-  .forgot-decoration {
-    display: none;
-  }
-
-  .forgot-card {
-    padding: 32px 24px;
-  }
-}
-</style>

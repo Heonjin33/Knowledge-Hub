@@ -513,7 +513,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   <div class="class-space-page">
     <a-spin :spinning="loading">
       <section class="space-head">
-        <a-button class="back-button" @click="router.push('/classroom')">
+        <a-button class="back-button" aria-label="返回我的班级" @click="router.push('/classroom')">
           <template #icon><ArrowLeftOutlined /></template>
         </a-button>
         <a-avatar class="class-avatar" :src="classAvatarUrl" :size="56">
@@ -524,14 +524,14 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
           <p>{{ classroom?.description || '暂无班级简介' }}</p>
         </div>
         <div class="head-meta">
-          <a-tag color="blue">{{ roleText(classroom?.memberRole) }}</a-tag>
+          <a-tag>{{ roleText(classroom?.memberRole) }}</a-tag>
           <span class="user-chip">
             <a-avatar :src="classroom?.teacherAvatar || undefined" :size="24">
               {{ userInitial(classroom?.teacherName, '师') }}
             </a-avatar>
             {{ classroom?.teacherName || '暂无教师信息' }}
           </span>
-          <a-tag v-if="isTeacher && classroom?.joinPassword" color="green">
+          <a-tag v-if="isTeacher && classroom?.joinPassword">
             加入密码：{{ classroom.joinPassword }}
           </a-tag>
         </div>
@@ -579,11 +579,11 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
                       已读
                     </a-button>
                     <a-button v-if="isTeacher" size="small" @click="showReadStatus(item)">阅读状态</a-button>
-                    <a-button v-if="isSelfPublisher(item)" size="small" @click="openAnnouncementModal(item)">
+                    <a-button v-if="isSelfPublisher(item)" size="small" aria-label="编辑公告" @click="openAnnouncementModal(item)">
                       <template #icon><EditOutlined /></template>
                     </a-button>
                     <a-button v-if="isSelfPublisher(item)" size="small" @click="confirmWithdraw(item)">撤回</a-button>
-                    <a-button v-if="isTeacher || isSelfPublisher(item)" size="small" danger @click="confirmDeleteAnnouncement(item)">
+                    <a-button v-if="isTeacher || isSelfPublisher(item)" size="small" danger aria-label="删除公告" @click="confirmDeleteAnnouncement(item)">
                       <template #icon><DeleteOutlined /></template>
                     </a-button>
                   </a-space>
@@ -616,7 +616,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
             </div>
             <a-spin :spinning="filesLoading">
               <a-empty v-if="!files.length" description="暂无共享文件" />
-              <a-list v-else :data-source="files" item-layout="horizontal">
+              <a-list v-else class="file-list" :data-source="files" item-layout="horizontal">
                 <template #renderItem="{ item }">
                   <a-list-item>
                     <template #actions>
@@ -654,7 +654,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
             <div class="section-title">
               <TeamOutlined />
               <h2>班级成员</h2>
-              <a-tag>{{ members.length }} 人</a-tag>
+              <span class="member-count">{{ members.length }} 人</span>
             </div>
             <a-spin :spinning="membersLoading">
               <div class="member-grid">
@@ -683,19 +683,12 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
             </div>
             <a-spin :spinning="eventsLoading">
               <a-empty v-if="!events.length" description="暂无日历事件" />
-              <div v-else class="calendar-thumb">
-                <div class="calendar-thumb-head">
-                  <span v-for="day in calendarPreviewDays" :key="day.format('YYYY-MM-DD')">
-                    {{ day.format('MM/DD') }}
-                  </span>
-                </div>
-                <div class="calendar-thumb-body">
-                  <div v-for="event in events.slice(0, 8)" :key="event.id" :class="['calendar-thumb-event', `event-${eventTypeClass(event.eventType)}`]">
-                    <span>{{ dayjs(event.startTime).format('MM-DD HH:mm') }}</span>
-                    <strong>{{ event.title }}</strong>
-                  </div>
-                </div>
-              </div>
+              <ul v-else class="calendar-thumb">
+                <li v-for="event in events.slice(0, 8)" :key="event.id" class="calendar-thumb-event">
+                  <time :datetime="event.startTime">{{ dayjs(event.startTime).format('MM-DD HH:mm') }}</time>
+                  <strong>{{ event.title }}</strong>
+                </li>
+              </ul>
             </a-spin>
           </section>
 
@@ -895,10 +888,6 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
 </template>
 
 <style scoped>
-.class-space-page {
-  padding: 8px;
-}
-
 .space-head {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
@@ -929,19 +918,21 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
 }
 
 .head-copy p {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .head-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   color: var(--color-text-secondary);
 }
 
 .space-section {
-  padding: 18px;
+  padding: 20px;
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
@@ -955,7 +946,12 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.section-title > :deep(.anticon) {
+  color: var(--color-text-light);
+  font-size: 16px;
 }
 
 .section-title h2 {
@@ -966,8 +962,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   color: var(--color-text-primary);
 }
 
-.announcement-list,
-.event-list {
+.announcement-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -977,7 +972,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   display: flex;
   gap: 16px;
   justify-content: space-between;
-  padding: 14px;
+  padding: 16px;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
 }
@@ -1003,6 +998,7 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   margin: 8px 0;
   color: var(--color-text-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .announcement-meta,
@@ -1025,31 +1021,18 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
 .upload-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
-.event-item {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
-}
-
-.event-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.event-main span,
-.event-main p {
-  margin: 0;
-  color: var(--color-text-secondary);
+.member-count {
+  color: var(--color-text-light);
   font-size: 12px;
+}
+
+.file-list :deep(.ant-list-item-meta) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .member-grid {
@@ -1081,25 +1064,6 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   white-space: nowrap;
 }
 
-.date-badge {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 54px;
-  padding: 6px;
-  color: #0f766e;
-  background: #ecfdf5;
-  border-radius: var(--radius-md);
-}
-
-.date-badge span {
-  font-weight: 700;
-}
-
-.date-badge small {
-  font-size: 11px;
-}
-
 .modal-scroll-list {
   display: flex;
   max-height: 68vh;
@@ -1117,35 +1081,32 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
 }
 
 .calendar-thumb {
-  overflow: hidden;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.calendar-thumb-head {
+.calendar-thumb-event {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-bottom: 1px solid var(--color-border-light);
-  background: #f8fafc;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border-light);
+  font-size: 13px;
 }
 
-.calendar-thumb-head span {
-  padding: 8px 4px;
+.calendar-thumb-event time {
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--color-primary);
   color: var(--color-text-secondary);
-  font-size: 11px;
-  text-align: center;
 }
 
-.calendar-thumb-body {
-  display: grid;
-  min-height: 220px;
-  padding: 10px;
-  gap: 8px;
-  background-image: linear-gradient(#eef2f7 1px, transparent 1px);
-  background-size: 100% 42px;
+.calendar-thumb-event strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.calendar-thumb-event,
 .calendar-event-chip {
   display: flex;
   min-width: 0;
@@ -1157,14 +1118,12 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
   border-radius: var(--radius-md);
 }
 
-.calendar-thumb-event span,
 .calendar-event-chip span,
 .calendar-event-chip small {
   font-size: 11px;
   line-height: 1.2;
 }
 
-.calendar-thumb-event strong,
 .calendar-event-chip strong {
   overflow: hidden;
   font-size: 13px;
@@ -1286,6 +1245,12 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
 @media (max-width: 720px) {
   .space-head {
     grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .space-head,
+  .space-section {
+    padding: 12px;
   }
 
   .head-meta {
@@ -1296,13 +1261,22 @@ function isSelfPublisher(record: ClassAnnouncementVO) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .announcement-item,
   .upload-line {
     grid-template-columns: 1fr;
   }
 
   .announcement-item {
     flex-direction: column;
+  }
+
+  .file-list :deep(.ant-list-item) {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .file-list :deep(.ant-list-item-action) {
+    width: 100%;
+    margin-inline-start: 0;
   }
 }
 </style>

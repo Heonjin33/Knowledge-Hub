@@ -163,7 +163,7 @@ function formatScore(score: number) {
     <section class="page-head">
       <div>
         <h1 class="page-title">RAG 知识库</h1>
-        <p class="page-subtitle">上传知识文档、写入向量库，并验证用户问题能召回哪些知识片段。</p>
+        <p class="page-subtitle">上传文档、管理入库状态，并检查问题能召回哪些片段。</p>
       </div>
       <a-button :loading="loading" @click="loadDocuments">
         <template #icon>
@@ -174,10 +174,7 @@ function formatScore(score: number) {
     </section>
 
     <section class="upload-panel">
-      <div class="panel-title">
-        <CloudUploadOutlined />
-        <span>上传知识文档</span>
-      </div>
+      <h2 class="panel-title"><CloudUploadOutlined aria-hidden="true" />上传知识文档</h2>
       <div class="upload-controls">
         <input
           ref="fileInput"
@@ -190,7 +187,7 @@ function formatScore(score: number) {
           <template #icon>
             <UploadOutlined />
           </template>
-          选择 docx
+          选择 DOCX
         </a-button>
         <div class="selected-file">
           {{ selectedFile?.name || '暂未选择文档' }}
@@ -202,12 +199,10 @@ function formatScore(score: number) {
     </section>
 
     <section class="document-panel">
-      <div class="panel-title">
-        <FileTextOutlined />
-        <span>知识文档</span>
-      </div>
+      <h2 class="panel-title">知识文档</h2>
       <a-table
         :columns="documentColumns"
+        :scroll="{ x: 920 }"
         :data-source="documents"
         :loading="loading"
         :pagination="{ pageSize: 8 }"
@@ -256,15 +251,13 @@ function formatScore(score: number) {
     </section>
 
     <section class="search-panel">
-      <div class="panel-title">
-        <SearchOutlined />
-        <span>召回测试</span>
-      </div>
+      <h2 class="panel-title"><SearchOutlined aria-hidden="true" />召回测试</h2>
       <div class="search-controls">
         <a-textarea
           v-model:value="searchForm.query"
           :rows="3"
-          placeholder="输入一个用户可能会问的问题，查看向量库召回的知识片段"
+          aria-label="测试问题"
+          placeholder="输入要测试的问题"
         />
         <div class="search-options">
           <a-input-number
@@ -291,9 +284,9 @@ function formatScore(score: number) {
       <div class="matches">
         <div v-for="match in matches" :key="match.embeddingId" class="match-item">
           <div class="match-meta">
-            <a-tag color="blue">score {{ formatScore(match.score) }}</a-tag>
+            <strong>相关度 {{ formatScore(match.score) }}</strong>
             <span>{{ match.fileName || '未知文档' }}</span>
-            <span>chunk {{ match.chunkIndex ?? '-' }}</span>
+            <span>片段 {{ match.chunkIndex ?? '—' }}</span>
           </div>
           <p>{{ match.text }}</p>
         </div>
@@ -304,27 +297,22 @@ function formatScore(score: number) {
 </template>
 
 <style scoped>
-.rag-admin-page {
-  padding: 8px;
-}
-
 .page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 24px;
 }
 
 .upload-panel,
 .document-panel,
 .search-panel {
-  padding: 18px;
-  margin-bottom: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
 }
 
 .panel-title {
@@ -332,7 +320,8 @@ function formatScore(score: number) {
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--color-text-primary);
 }
 
@@ -358,7 +347,7 @@ function formatScore(score: number) {
 .document-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -368,7 +357,7 @@ function formatScore(score: number) {
   display: grid;
   place-items: center;
   color: var(--color-primary);
-  background: rgba(117, 69, 230, 0.08);
+  background: var(--color-accent-soft);
   border-radius: var(--radius-md);
 }
 
@@ -414,7 +403,7 @@ function formatScore(score: number) {
 }
 
 .match-item {
-  padding: 14px;
+  padding: 16px;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
   background: var(--color-bg-gray);
@@ -423,7 +412,8 @@ function formatScore(score: number) {
 .match-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 8px;
   color: var(--color-text-secondary);
   font-size: 12px;
@@ -433,6 +423,7 @@ function formatScore(score: number) {
   margin: 0;
   color: var(--color-text-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 720px) {
@@ -441,7 +432,13 @@ function formatScore(score: number) {
   }
 
   .upload-controls {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .upload-panel,
+  .document-panel,
+  .search-panel {
+    padding: 12px;
   }
 }
 </style>

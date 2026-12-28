@@ -12,7 +12,6 @@ import {
   MessageOutlined,
   MoreOutlined,
   PlusOutlined,
-  RobotOutlined,
   SendOutlined
 } from '@ant-design/icons-vue'
 import {
@@ -48,6 +47,7 @@ const md = new MarkdownIt({
 })
 
 const conversations = ref<LocalAiConversation[]>([])
+const showHistory = ref(false)
 const activeConversationId = ref<string | null>(null)
 const messages = ref<UiMessage[]>([])
 const inputValue = ref('')
@@ -168,11 +168,14 @@ function updateConversationTitleLocal(conversationId: string, title: string) {
 
 function startNewChat() {
   if (sending.value) return
+  showHistory.value = false
   router.push('/ai-assistant')
 }
 
 function selectConversation(conversationId: string) {
-  if (conversationId === activeConversationId.value || sending.value) return
+  if (sending.value) return
+  showHistory.value = false
+  if (conversationId === activeConversationId.value) return
   router.push(`/ai-assistant/${conversationId}`)
 }
 
@@ -471,35 +474,48 @@ function handleComposerKeydown(event: KeyboardEvent) {
 
 <template>
   <div class="ai-page">
-    <aside class="conversation-sidebar">
+    <aside class="conversation-sidebar" aria-label="会话">
       <div class="sidebar-header">
-        <a-button block type="primary" class="new-chat-button" @click="startNewChat">
+        <h2 class="sidebar-title">会话记录</h2>
+        <a-button type="primary" class="new-chat-button" @click="startNewChat">
           <template #icon>
             <PlusOutlined />
           </template>
-          新聊天
+          新建会话
+        </a-button>
+        <a-button
+          class="history-toggle"
+          :aria-expanded="showHistory"
+          aria-controls="conversation-list"
+          @click="showHistory = !showHistory"
+        >
+          {{ showHistory ? '收起记录' : '会话记录' }}
         </a-button>
       </div>
 
-      <div class="conversation-list">
+      <div id="conversation-list" class="conversation-list" :class="{ 'is-open': showHistory }">
         <div v-if="conversations.length === 0" class="empty-conversations">
-          <MessageOutlined />
-          <span>暂无历史会话</span>
+          暂无历史会话
         </div>
 
-        <button
+        <div
           v-for="conversation in conversations"
           :key="conversation.id"
-          type="button"
           class="conversation-item"
           :class="{ active: conversation.id === activeConversationId }"
-          @click="selectConversation(conversation.id)"
         >
-          <span class="conversation-title">{{ conversation.title }}</span>
-          <span class="conversation-time">{{ formatConversationTime(conversation.updateTime) }}</span>
+          <button
+            type="button"
+            class="conversation-select"
+            :aria-current="conversation.id === activeConversationId ? 'true' : undefined"
+            @click="selectConversation(conversation.id)"
+          >
+            <span class="conversation-title">{{ conversation.title }}</span>
+            <span class="conversation-time">{{ formatConversationTime(conversation.updateTime) }}</span>
+          </button>
 
-          <a-dropdown trigger="click">
-            <button class="conversation-more" type="button" aria-label="更多会话操作" @click.stop>
+          <a-dropdown :trigger="['click']">
+            <button class="conversation-more" type="button" :aria-label="'更多操作：' + conversation.title" aria-haspopup="menu">
               <MoreOutlined />
             </button>
             <template #overlay>
@@ -515,26 +531,22 @@ function handleComposerKeydown(event: KeyboardEvent) {
               </a-menu>
             </template>
           </a-dropdown>
-        </button>
+        </div>
       </div>
     </aside>
 
     <section class="chat-panel">
       <header class="chat-header">
-        <div class="chat-title-wrap">
-          <div class="chat-logo">
-            <RobotOutlined />
-          </div>
-          <div>
-            <h1 class="chat-title">AI 助教</h1>
-            <p class="chat-subtitle">
-              {{ activeConversation?.title || '开启一个新的学习对话' }}
-            </p>
-          </div>
-        </div>
+        <h1 class="chat-title">AI 助教</h1>
+        <p class="chat-subtitle">{{ activeConversation?.title || '新会话' }}</p>
       </header>
 
-      <main ref="messageListRef" class="message-list" @scroll="handleMessageScroll">
+      <div
+        ref="messageListRef"
+        class="message-list"
+        :class="{ 'is-empty': messages.length === 0 && !loadingHistory && !hasMore }"
+        @scroll="handleMessageScroll"
+      >
         <div v-if="activeConversationId && hasMore" class="load-more-wrap">
           <a-button size="small" :loading="loadingMore" @click="loadMoreHistory">
             加载更多
@@ -544,10 +556,10 @@ function handleComposerKeydown(event: KeyboardEvent) {
         <a-spin :spinning="loadingHistory">
           <div v-if="messages.length === 0 && !loadingHistory" class="chat-empty">
             <div class="empty-logo">
-              <RobotOutlined />
+              <MessageOutlined aria-hidden="true" />
             </div>
-            <h2>今天想学点什么？</h2>
-            <p>向 AI 助教提问，它会回答你想知道的一切。</p>
+            <h2>从一个问题开始</h2>
+            <p>输入一道题、一个概念，或一段需要梳理的学习资料。</p>
           </div>
 
           <div v-else class="message-stack">
@@ -561,12 +573,12 @@ function handleComposerKeydown(event: KeyboardEvent) {
               }"
             >
               <div class="message-avatar">
-                <RobotOutlined v-if="item.role === 'ai'" />
+                <MessageOutlined v-if="item.role === 'ai'" aria-hidden="true" />
                 <a-avatar
                   v-else
                   class="user-avatar-image"
                   :src="userStore.userAvatar || getAvatarPlaceholder(userStore.userNickname)"
-                  :size="34"
+                  :size="32"
                 />
               </div>
               <div class="message-content-wrap">
@@ -578,7 +590,7 @@ function handleComposerKeydown(event: KeyboardEvent) {
                   <div
                     v-if="item.role === 'ai'"
                     class="markdown-body"
-                    v-html="renderMarkdown(item.content || (item.pending ? '思考中...' : ''))"
+                    v-html="renderMarkdown(item.content || (item.pending ? '思考中…' : ''))"
                   />
                   <p v-else>{{ item.content }}</p>
                   <LoadingOutlined v-if="item.pending" class="message-loading" />
@@ -597,31 +609,34 @@ function handleComposerKeydown(event: KeyboardEvent) {
             </div>
           </div>
         </a-spin>
-      </main>
+      </div>
 
       <footer class="composer">
-        <a-textarea
-          v-model:value="inputValue"
-          class="composer-input"
-          :auto-size="{ minRows: 1, maxRows: 5 }"
-          placeholder="输入你的问题，Shift + Enter 换行"
-          :disabled="sending"
-          @keydown="handleComposerKeydown"
-        />
-        <a-button
-          type="primary"
-          shape="circle"
-          size="large"
-          class="send-button"
-          :disabled="!canSend"
-          :loading="sending"
-          aria-label="发送消息"
-          @click="sendMessage"
-        >
-          <template #icon>
-            <SendOutlined />
-          </template>
-        </a-button>
+        <div class="composer-row">
+          <a-textarea
+            v-model:value="inputValue"
+            class="composer-input"
+            :auto-size="{ minRows: 1, maxRows: 5 }"
+            placeholder="输入问题"
+            aria-label="输入问题"
+            aria-describedby="composer-hint"
+            :disabled="sending"
+            @keydown="handleComposerKeydown"
+          />
+          <a-button
+            type="primary"
+            size="large"
+            :disabled="!canSend"
+            :loading="sending"
+            aria-label="发送消息"
+            @click="sendMessage"
+          >
+            <template #icon>
+              <SendOutlined aria-hidden="true" />
+            </template>
+          </a-button>
+        </div>
+        <p id="composer-hint" class="composer-hint"><kbd>Enter</kbd> 发送，<kbd>Shift + Enter</kbd> 换行</p>
       </footer>
     </section>
   </div>
@@ -647,132 +662,122 @@ function handleComposerKeydown(event: KeyboardEvent) {
 <style scoped>
 .ai-page {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  width: calc(100vw - 48px);
-  height: calc(100vh - 112px);
-  min-height: calc(100vh - 112px);
-  margin-left: calc(50% - 50vw + 24px);
-  background: var(--color-bg-white);
+  grid-template-columns: 252px minmax(0, 1fr);
+  height: max(540px, calc(100dvh - var(--header-height) - 64px));
+  overflow: hidden;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
+  background: var(--color-bg-white);
 }
 
 .conversation-sidebar {
   display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  height: 100%;
-  overflow: hidden;
-  background: var(--color-bg-gray);
-  border-right: 1px solid var(--color-border-light);
+  flex-direction: column;
+  border-inline-end: 1px solid var(--color-border-light);
+  background: #fafafc;
 }
 
 .sidebar-header {
+  display: grid;
+  gap: 12px;
   padding: 16px;
 }
 
-.new-chat-button {
-  height: 42px;
-  border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-primary);
+.sidebar-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.history-toggle {
+  display: none;
 }
 
 .conversation-list {
-  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 4px;
   min-height: 0;
+  padding: 0 12px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 10px 16px;
 }
 
 .empty-conversations {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 48px 16px;
+  padding: 12px 8px;
   color: var(--color-text-light);
-  font-size: 14px;
-}
-
-.empty-conversations {
-  line-height: 1.5;
-}
-
-.empty-conversations > span:first-child {
-  font-size: 24px;
+  font-size: 13px;
 }
 
 .conversation-item {
-  position: relative;
-  width: 100%;
-  min-height: 46px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 10px 38px 10px 12px;
-  border: 0;
+  padding-inline-end: 4px;
   border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .conversation-item:hover,
-.conversation-item.active {
-  background: var(--color-bg-white);
+.conversation-item:focus-within {
+  background: var(--color-bg-gray);
 }
 
 .conversation-item.active {
+  background: var(--color-accent-soft);
   color: var(--color-primary);
-  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
-.conversation-title {
+.conversation-select,
+.conversation-more,
+.copy-message-button {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.conversation-select {
+  display: grid;
+  min-width: 0;
+  padding: 8px;
+  text-align: start;
+}
+
+.conversation-title,
+.chat-subtitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  font-weight: 500;
 }
 
-.conversation-time {
+.conversation-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.conversation-time,
+.chat-subtitle,
+.message-meta,
+.composer-hint {
   color: var(--color-text-light);
   font-size: 12px;
 }
 
 .conversation-more {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  display: grid;
+  width: 32px;
+  height: 36px;
+  place-items: center;
   color: var(--color-text-secondary);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 0.2s ease, background 0.2s ease;
 }
 
-.conversation-item:hover .conversation-more,
-.conversation-more:hover {
-  opacity: 1;
-}
-
-.conversation-more:hover {
-  background: var(--color-border-light);
+.conversation-more:hover,
+.copy-message-button:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  color: var(--color-primary);
 }
 
 .chat-panel {
@@ -780,62 +785,29 @@ function handleComposerKeydown(event: KeyboardEvent) {
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
-  height: 100%;
-  overflow: hidden;
-  background: var(--color-bg-white);
 }
 
 .chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 24px;
+  min-width: 0;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--color-border-light);
 }
 
-.chat-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.chat-logo {
-  width: 42px;
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: white;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  font-size: 22px;
-}
-
 .chat-title {
-  margin: 0;
-  color: var(--color-text-primary);
   font-size: 20px;
   font-weight: 700;
-  line-height: 1.3;
-}
-
-.chat-subtitle {
-  max-width: 56vw;
-  margin: 2px 0 0;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .message-list {
-  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 24px 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfbfd 100%);
+  padding: 20px 24px;
+}
+
+.message-list.is-empty {
+  display: grid;
+  align-items: center;
 }
 
 .load-more-wrap {
@@ -845,52 +817,58 @@ function handleComposerKeydown(event: KeyboardEvent) {
 }
 
 .chat-empty {
-  min-height: 460px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px 0;
   color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.empty-logo,
+.message-avatar {
+  display: grid;
+  place-items: center;
+  background: var(--color-accent-soft);
+  color: var(--color-primary);
 }
 
 .empty-logo {
-  width: 72px;
-  height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 18px;
-  border-radius: 20px;
-  color: var(--color-primary);
-  background: rgba(117, 69, 230, 0.08);
-  font-size: 34px;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-lg);
+  font-size: 22px;
 }
 
 .chat-empty h2 {
-  margin-bottom: 8px;
   color: var(--color-text-primary);
-  font-size: 28px;
+  font-size: clamp(22px, 3vw, 28px);
   font-weight: 700;
 }
 
 .chat-empty p {
-  max-width: 420px;
-  margin: 0;
-  font-size: 15px;
+  max-width: 26em;
+  font-size: 14px;
+}
+
+.message-stack,
+.composer-row,
+.composer-hint {
+  max-width: 880px;
+  margin-inline: auto;
 }
 
 .message-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: grid;
+  gap: 20px;
 }
 
 .message-row {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  width: 100%;
+  min-width: 0;
 }
 
 .message-row-user {
@@ -898,15 +876,10 @@ function handleComposerKeydown(event: KeyboardEvent) {
 }
 
 .message-avatar {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: white;
-  background: var(--color-secondary);
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
   font-size: 16px;
 }
 
@@ -914,18 +887,12 @@ function handleComposerKeydown(event: KeyboardEvent) {
   background: transparent;
 }
 
-.message-row-user .user-avatar-image {
-  box-shadow: var(--shadow-sm);
-}
-
 .message-content-wrap {
-  position: relative;
   display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  flex: 1;
-  max-width: calc(100% - 46px);
-  min-width: 0;
 }
 
 .message-row-user .message-content-wrap {
@@ -934,98 +901,81 @@ function handleComposerKeydown(event: KeyboardEvent) {
 
 .message-meta {
   display: flex;
-  gap: 8px;
-  margin-bottom: 6px;
-  color: var(--color-text-light);
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 4px;
 }
 
 .message-bubble {
-  position: relative;
-  width: fit-content;
-  max-width: min(100%, 1120px);
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  color: var(--color-text-primary);
-  background: var(--color-bg-gray);
+  max-width: 100%;
+  min-width: 0;
+  padding: 12px 16px;
   border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-gray);
+  overflow-wrap: anywhere;
   line-height: 1.7;
-  word-break: break-word;
 }
 
 .message-row-user .message-bubble {
-  max-width: min(100%, 980px);
-  color: white;
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-accent-soft);
+  border-color: transparent;
 }
 
-.message-bubble p {
-  margin: 0;
+.message-row-user .message-bubble p {
   white-space: pre-wrap;
 }
 
 .message-loading {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   color: var(--color-primary);
 }
 
 .copy-message-button {
   display: inline-flex;
+  min-height: 32px;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-bg-white);
+  margin-top: 4px;
+  padding-inline: 8px;
   color: var(--color-text-secondary);
   font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.message-row:hover .copy-message-button,
-.copy-message-button:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.copy-message-button:hover {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
 }
 
 .copy-message-button:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
-  opacity: 0;
 }
 
 .composer {
+  padding: 12px 24px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.composer-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 12px;
-  padding: 18px 24px;
-  border-top: 1px solid var(--color-border-light);
-  background: var(--color-bg-white);
+  gap: 8px;
 }
 
-.composer-input :deep(textarea) {
-  padding: 12px 14px;
-  line-height: 1.6;
+.composer-input {
+  min-height: 44px;
+  padding: 8px 12px;
   resize: none;
 }
 
-.send-button {
-  width: 46px;
-  height: 46px;
-  box-shadow: var(--shadow-primary);
+.composer-hint {
+  margin-top: 8px;
+}
+
+.composer-hint kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-gray);
+  color: inherit;
+  font-size: 11px;
 }
 
 .markdown-body :deep(p),
@@ -1034,26 +984,22 @@ function handleComposerKeydown(event: KeyboardEvent) {
 .markdown-body :deep(pre),
 .markdown-body :deep(blockquote),
 .markdown-body :deep(table) {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
-.markdown-body :deep(p:last-child),
-.markdown-body :deep(ul:last-child),
-.markdown-body :deep(ol:last-child),
-.markdown-body :deep(pre:last-child),
-.markdown-body :deep(blockquote:last-child) {
+.markdown-body :deep(:last-child) {
   margin-bottom: 0;
 }
 
 .markdown-body :deep(ul),
 .markdown-body :deep(ol) {
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .markdown-body :deep(code) {
-  padding: 2px 5px;
+  padding: 2px 4px;
   border-radius: var(--radius-sm);
-  background: rgba(9, 11, 14, 0.08);
+  background: var(--color-border-light);
   font-family: Consolas, Monaco, monospace;
   font-size: 0.9em;
 }
@@ -1061,9 +1007,10 @@ function handleComposerKeydown(event: KeyboardEvent) {
 .markdown-body :deep(pre) {
   overflow-x: auto;
   padding: 12px;
+  border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
-  background: #111827;
-  color: #f9fafb;
+  background: var(--color-bg-white);
+  color: var(--color-text-primary);
 }
 
 .markdown-body :deep(pre code) {
@@ -1072,67 +1019,73 @@ function handleComposerKeydown(event: KeyboardEvent) {
   color: inherit;
 }
 
-.markdown-body :deep(a) {
-  color: var(--color-secondary);
+.markdown-body :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown-body :deep(th),
+.markdown-body :deep(td) {
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  text-align: start;
 }
 
 .markdown-body :deep(blockquote) {
-  padding-left: 12px;
-  border-left: 3px solid var(--color-primary);
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--color-primary);
   color: var(--color-text-secondary);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .ai-page {
-    grid-template-columns: 1fr;
-    width: 100%;
-    min-height: calc(100vh - 96px);
-    margin-left: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: max(440px, calc(100dvh - var(--header-height) - 40px));
   }
 
   .conversation-sidebar {
-    border-right: 0;
+    border-inline-end: 0;
     border-bottom: 1px solid var(--color-border-light);
   }
 
-  .conversation-list {
+  .sidebar-header {
     display: flex;
+    justify-content: space-between;
     gap: 8px;
-    overflow-x: auto;
-    padding: 0 16px 12px;
+    padding: 8px 12px;
   }
 
-  .conversation-item {
-    min-width: 220px;
+  .sidebar-title,
+  .conversation-list {
+    display: none;
   }
 
-  .message-content-wrap {
-    max-width: 82%;
+  .history-toggle {
+    display: inline-flex;
+    align-items: center;
   }
-}
 
-@media (max-width: 640px) {
-  .ai-page {
-    border-radius: var(--radius-md);
+  .conversation-list.is-open {
+    display: grid;
+    max-height: 176px;
+    max-height: min(176px, 25dvh);
   }
 
   .chat-header,
   .message-list,
   .composer {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-inline: 12px;
   }
 
-  .chat-empty {
-    min-height: 360px;
+  .message-row {
+    gap: 8px;
   }
 
-  .chat-empty h2 {
-    font-size: 24px;
-  }
-
-  .message-content-wrap {
-    max-width: 86%;
+  .message-bubble {
+    padding: 8px 12px;
   }
 }
 </style>

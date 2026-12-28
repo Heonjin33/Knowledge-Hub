@@ -285,6 +285,7 @@ async function handleUpdateClassroom() {
 }
 
 async function handleSearchClassroom() {
+  if (joinLoading.value) return
   const code = joinForm.code.trim()
   if (!code) {
     message.warning('请输入班级码')
@@ -551,7 +552,7 @@ function classCover(record: ClassroomVO) {
       <section class="page-head">
         <div>
           <h1 class="page-title">我的班级</h1>
-          <p class="page-subtitle">管理教学班级，或通过班级码加入学习空间。</p>
+          <p class="page-subtitle">进入已有班级，或使用班级码加入新班级。</p>
         </div>
         <a-button v-if="isTeacher" type="primary" class="head-action" @click="openCreateModal">
           <template #icon>
@@ -562,12 +563,19 @@ function classCover(record: ClassroomVO) {
       </section>
 
       <section class="join-panel">
-        <div class="join-title">
-          <SearchOutlined />
+        <label for="classroom-code" class="join-title">
+          <SearchOutlined aria-hidden="true" />
           <span>通过班级码加入</span>
-        </div>
+        </label>
         <div class="join-controls">
-          <a-input v-model:value="joinForm.code" class="join-input" placeholder="输入班级码" allow-clear />
+          <a-input
+            id="classroom-code"
+            v-model:value="joinForm.code"
+            class="join-input"
+            placeholder="输入班级码"
+            allow-clear
+            @pressEnter="handleSearchClassroom"
+          />
           <a-button :loading="joinLoading" @click="handleSearchClassroom">查询班级</a-button>
         </div>
         <div v-if="searchedClassroom" class="search-result">
@@ -587,6 +595,7 @@ function classCover(record: ClassroomVO) {
         <a-tab-pane v-if="isTeacher" key="created" tab="我创建的班级">
           <a-table
             :columns="createdColumns"
+            :scroll="{ x: 1000 }"
             :data-source="createdClassrooms"
             :loading="createdLoading"
             :pagination="{ current: createdPage.current, total: createdPage.total, pageSize: PAGE_SIZE }"
@@ -595,13 +604,13 @@ function classCover(record: ClassroomVO) {
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'classroom'">
-                <div class="class-info class-link" @click="enterClassroom(record)">
+                <RouterLink class="class-info class-link" :to="'/classroom/' + record.id">
                   <img :src="classCover(record)" alt="" />
                   <div>
                     <strong>{{ record.name }}</strong>
                     <span>{{ record.description || '暂无简介' }}</span>
                   </div>
-                </div>
+                </RouterLink>
               </template>
               <template v-else-if="column.key === 'studentCount'">
                 {{ record.studentCount || 0 }} / {{ record.maxStudentCount || '不限' }}
@@ -643,6 +652,7 @@ function classCover(record: ClassroomVO) {
         <a-tab-pane key="joined" :tab="isTeacher ? '我加入的班级' : '我的班级'">
           <a-table
             :columns="joinedColumns"
+            :scroll="{ x: 760 }"
             :data-source="joinedClassrooms"
             :loading="joinedLoading"
             :pagination="{ current: joinedPage.current, total: joinedPage.total, pageSize: PAGE_SIZE }"
@@ -651,13 +661,13 @@ function classCover(record: ClassroomVO) {
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'classroom'">
-                <div class="class-info class-link" @click="enterClassroom(record)">
+                <RouterLink class="class-info class-link" :to="'/classroom/' + record.id">
                   <img :src="classCover(record)" alt="" />
                   <div>
                     <strong>{{ record.name }}</strong>
                     <span>{{ record.code }}</span>
                   </div>
-                </div>
+                </RouterLink>
               </template>
               <template v-else-if="column.key === 'teacher'">
                 {{ record.teacherName || '-' }}
@@ -793,6 +803,7 @@ function classCover(record: ClassroomVO) {
     >
       <a-table
         :columns="studentColumns"
+        :scroll="{ x: 760 }"
         :data-source="students"
         :loading="studentLoading"
         :pagination="{ current: studentPage.current, total: studentPage.total, pageSize: 8 }"
@@ -877,16 +888,12 @@ function classCover(record: ClassroomVO) {
 </template>
 
 <style scoped>
-.classroom-page {
-  padding: 8px;
-}
-
 .page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 24px;
 }
 
 .head-action {
@@ -899,12 +906,11 @@ function classCover(record: ClassroomVO) {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  padding: 18px;
-  margin-bottom: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
 }
 
 .join-title {
@@ -918,7 +924,7 @@ function classCover(record: ClassroomVO) {
 .join-controls {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) auto;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -930,7 +936,8 @@ function classCover(record: ClassroomVO) {
   grid-column: 2;
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   padding-top: 4px;
 }
 
@@ -940,8 +947,8 @@ function classCover(record: ClassroomVO) {
 
 .search-result img,
 .class-info img {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-md);
   object-fit: cover;
   background: var(--color-bg-gray);
@@ -964,23 +971,28 @@ function classCover(record: ClassroomVO) {
 }
 
 .classroom-tabs {
-  padding: 18px;
+  min-width: 0;
+  padding: 20px;
   background: var(--color-bg-white);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
 }
 
 .class-info,
 .student-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .class-link {
-  cursor: pointer;
+  text-decoration: none;
+}
+
+.class-link:hover strong {
+  color: var(--color-primary);
+  text-decoration: underline;
 }
 
 .class-info strong,
@@ -1004,7 +1016,7 @@ function classCover(record: ClassroomVO) {
 .detail-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .detail-cover {
@@ -1047,6 +1059,10 @@ function classCover(record: ClassroomVO) {
 
   .head-action {
     width: 100%;
+  }
+  .join-panel,
+  .classroom-tabs {
+    padding: 12px;
   }
 
   .form-grid {

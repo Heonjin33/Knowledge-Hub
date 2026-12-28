@@ -275,7 +275,6 @@ export default {
 
 .strength-fill {
   height: 100%;
-  transition: all 0.3s ease;
 }
 
 .strength-text {
@@ -333,14 +332,13 @@ export default {
 }
 
 .code-input-wrapper {
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
 }
 
 .send-code-btn {
-  flex-shrink: 0;
-  min-width: 120px;
-  border-radius: var(--radius-md) !important;
+  white-space: nowrap;
 }
 
 .code-hint {

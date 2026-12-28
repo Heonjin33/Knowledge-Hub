@@ -20,11 +20,8 @@ npm run dev
 npm run build
 ```
 
-## 风格参考
-参考 https://www.getguru.com 网站设计风格：
-- 主题色：#7545E6（紫罗兰）、#005DFF（蓝色）
-- 字体：Poppins
-- 胶囊按钮、柔和阴影
+## 界面主题
+采用浅色界面和靛蓝强调色，使用本机中文字体。共享色彩、字号和间距在 `src/assets/styles/global.css` 中维护，Ant Design Vue 主题在 `src/App.vue` 中配置。
 
 ## API 基础地址
 - 开发环境：`http://localhost:8123/api`
