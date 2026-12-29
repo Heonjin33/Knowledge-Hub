@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -37,7 +38,7 @@ public class CommunityPostServiceImpl implements CommunityPostService {
     private UserService userService;
 
     /**
-     * 使用一致的筛选条件统计和读取分页记录，再批量补充作者资料。
+     * 使用一致的筛选条件统计和读取分页记录，再批量补充作者资料及点赞状态。
      */
     @Override
     @Transactional(readOnly = true)
@@ -64,8 +65,11 @@ public class CommunityPostServiceImpl implements CommunityPostService {
 
         List<Long> authorIds = posts.stream().map(CommunityPost::getAuthorId).distinct().toList();
         Map<Long, User> authors = loadAuthorProfiles(authorIds);
+        List<Long> postIds = posts.stream().map(CommunityPost::getId).toList();
+        Set<Long> likedPostIds = Set.copyOf(communityPostMapper.selectLikedPostIds(viewerId, postIds));
         List<CommunityPostVO> records = posts.stream()
-                .map(post -> toPostVO(post, authors.get(post.getAuthorId()), loginUser))
+                .map(post -> toPostVO(post, authors.get(post.getAuthorId()), loginUser,
+                        likedPostIds.contains(post.getId())))
                 .toList();
         return new PageVO<>(records, total, pageSize, pageNum, pages);
     }
@@ -79,7 +83,7 @@ public class CommunityPostServiceImpl implements CommunityPostService {
         CommunityPost post = requireActivePost(communityPostMapper.selectById(postId));
         Long authorId = post.getAuthorId();
         User author = loadAuthorProfiles(List.of(authorId)).get(authorId);
-        return toPostVO(post, author, loginUser);
+        return toPostVO(post, author, loginUser, isLikedBy(postId, loginUser.getId()));
     }
 
     /**
@@ -94,7 +98,7 @@ public class CommunityPostServiceImpl implements CommunityPostService {
         ThrowUtils.throwIf(communityPostMapper.insert(post) != 1, ErrorCode.SYSTEM_ERROR, "发布帖子失败");
 
         CommunityPost savedPost = requireActivePost(communityPostMapper.selectById(post.getId()));
-        return toPostVO(savedPost, loginUser, loginUser);
+        return toPostVO(savedPost, loginUser, loginUser, false);
     }
 
     /**
@@ -107,18 +111,15 @@ public class CommunityPostServiceImpl implements CommunityPostService {
         CommunityPost post = requireActivePost(communityPostMapper.selectActiveForUpdate(postId));
         ThrowUtils.throwIf(!loginUser.getId().equals(post.getAuthorId()), ErrorCode.NO_AUTH_ERROR,
                 "只有作者可以编辑帖子");
-        if (normalizedContent.equals(post.getContent())) {
-            return toPostVO(post, loginUser, loginUser);
+        if (!normalizedContent.equals(post.getContent())) {
+            // 仅更新正文，发布时间保留，更新时间由数据库维护。
+            int updated = communityPostMapper.update(Wrappers.<CommunityPost>lambdaUpdate()
+                    .eq(CommunityPost::getId, postId)
+                    .set(CommunityPost::getContent, normalizedContent));
+            ThrowUtils.throwIf(updated != 1, ErrorCode.SYSTEM_ERROR, "编辑帖子失败");
+            post = requireActivePost(communityPostMapper.selectById(postId));
         }
-
-        // 仅更新正文，发布时间保留，更新时间由数据库维护。
-        int updated = communityPostMapper.update(Wrappers.<CommunityPost>lambdaUpdate()
-                .eq(CommunityPost::getId, postId)
-                .set(CommunityPost::getContent, normalizedContent));
-        ThrowUtils.throwIf(updated != 1, ErrorCode.SYSTEM_ERROR, "编辑帖子失败");
-
-        CommunityPost updatedPost = requireActivePost(communityPostMapper.selectById(postId));
-        return toPostVO(updatedPost, loginUser, loginUser);
+        return toPostVO(post, loginUser, loginUser, isLikedBy(postId, loginUser.getId()));
     }
 
     /**
@@ -178,10 +179,12 @@ public class CommunityPostServiceImpl implements CommunityPostService {
                 .stream().collect(Collectors.toMap(User::getId, Function.identity()));
     }
 
-    /**
-     * 输出字符串 ID，并根据当前账号计算前端可展示的操作。
-     */
-    private CommunityPostVO toPostVO(CommunityPost post, User author, User viewer) {
+    private boolean isLikedBy(long postId, long userId) {
+        return !communityPostMapper.selectLikedPostIds(userId, List.of(postId)).isEmpty();
+    }
+
+    /** 输出帖子字段，并根据当前账号计算前端可展示的操作。 */
+    private CommunityPostVO toPostVO(CommunityPost post, User author, User viewer, boolean likedByMe) {
         CommunityPostVO vo = new CommunityPostVO();
         vo.setId(post.getId().toString());
         vo.setAuthorId(post.getAuthorId().toString());
@@ -190,6 +193,10 @@ public class CommunityPostServiceImpl implements CommunityPostService {
         vo.setContent(post.getContent());
         vo.setCreateTime(post.getCreateTime());
         vo.setUpdateTime(post.getUpdateTime());
+        vo.setCommentCount(post.getCommentCount());
+        vo.setLikeCount(post.getLikeCount());
+        vo.setViewCount(post.getViewCount());
+        vo.setLikedByMe(likedByMe);
 
         boolean owner = viewer.getId().equals(post.getAuthorId());
         vo.setCanEdit(owner);

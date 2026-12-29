@@ -16,6 +16,10 @@ export interface CommunityPostVO {
   updateTime: string
   canEdit: boolean
   canDelete: boolean
+  commentCount: string
+  likeCount: string
+  viewCount: string
+  likedByMe: boolean
 }
 
 export interface CommunityPostPage {

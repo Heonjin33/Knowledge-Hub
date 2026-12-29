@@ -6,7 +6,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 动态广场列表和详情共用的帖子响应，操作权限随当前登录账号变化。
+ * 动态广场共用的帖子响应，操作权限和点赞状态随当前登录账号变化。
  */
 @Data
 public class CommunityPostVO implements Serializable {
@@ -37,4 +37,16 @@ public class CommunityPostVO implements Serializable {
 
     /** 当前账号是作者或平台教师时可以删除。 */
     private boolean canDelete;
+
+    /** 帖子评论数 */
+    private long commentCount;
+
+    /** 点赞数  */
+    private long likeCount;
+
+    /** 阅览数 */
+    private long viewCount;
+
+    /** 当前用户是否点赞 */
+    private boolean likedByMe;
 }

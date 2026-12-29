@@ -40,4 +40,13 @@ public class CommunityPost {
 
     /** 最近更新时间，由数据库在记录变更时更新。 */
     private LocalDateTime updateTime;
+
+    /** 当前可见的评论总数。 */
+    private Long commentCount;
+
+    /** 当前有效的点赞总数。 */
+    private Long likeCount;
+
+    /** 累计有效阅览量。 */
+    private Long viewCount;
 }
