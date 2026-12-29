@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const MAX_CONTENT_LENGTH = 1000
 const whitespace = /[\p{White_Space}\u001c-\u001f]/u
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   inputId: string
   label: string
   submitLabel: string
   placeholder?: string
   busy: boolean
   error: string
-}>()
+  maxLength?: number
+}>(), { maxLength: 1000 })
 const content = defineModel<string>({ required: true })
 const emit = defineEmits<{ submit: [content: string] }>()
 
@@ -24,7 +24,7 @@ const length = computed(() => {
   while (start < end && whitespace.test(characters[end - 1])) end--
   return end - start
 })
-const tooLong = computed(() => length.value > MAX_CONTENT_LENGTH)
+const tooLong = computed(() => length.value > props.maxLength)
 const canSubmit = computed(() => length.value > 0 && !tooLong.value && !props.busy)
 
 function submit() {
@@ -47,12 +47,12 @@ function submit() {
     />
 
     <p v-if="tooLong || error" :id="`${inputId}-error`" class="form-error" role="alert">
-      {{ tooLong ? `正文最多 ${MAX_CONTENT_LENGTH} 字` : error }}
+      {{ tooLong ? `正文最多 ${maxLength} 字` : error }}
     </p>
 
     <div class="form-footer">
       <span :id="`${inputId}-count`" class="character-count" :class="{ 'form-error': tooLong }">
-        {{ length }} / {{ MAX_CONTENT_LENGTH }}
+        {{ length }} / {{ maxLength }}
       </span>
       <div class="form-actions">
         <slot name="secondary" />

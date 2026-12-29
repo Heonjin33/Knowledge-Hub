@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
-import { DeleteOutlined, EditOutlined, EllipsisOutlined } from '@ant-design/icons-vue'
+import {
+  CommentOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EllipsisOutlined,
+  EyeOutlined,
+  LikeFilled,
+  LikeOutlined,
+} from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import { deleteCommunityPost, updateCommunityPost } from '@/api'
-import type { CommunityPostVO } from '@/types'
+import { deleteCommunityPost, setCommunityPostLiked, updateCommunityPost } from '@/api'
+import type { CommunityPostUpdate, CommunityPostVO } from '@/types'
 import { ApiError } from '@/utils/request'
 import PostForm from './PostForm.vue'
 
@@ -14,7 +22,7 @@ const props = defineProps<{
   detailTo?: RouteLocationRaw
 }>()
 const emit = defineEmits<{
-  updated: [post: CommunityPostVO]
+  updated: [id: string, changes: CommunityPostUpdate]
   removed: [id: string]
 }>()
 
@@ -29,6 +37,7 @@ const editing = ref(false)
 const deleteOpen = ref(false)
 const deleteError = ref('')
 const deleting = ref(false)
+const changingLike = ref(false)
 
 function openEdit() {
   if (!props.post.canEdit) return
@@ -63,9 +72,11 @@ async function saveEdit(content: string) {
   editing.value = true
   editError.value = ''
   try {
-    const updated = await updateCommunityPost(props.post.id, content)
+    const { id, content: savedContent, updateTime, authorNickname, authorAvatar, canEdit, canDelete } =
+      await updateCommunityPost(props.post.id, content)
     editOpen.value = false
-    emit('updated', updated)
+    // 编辑响应仅更新帖子资料，避免覆盖其他互动刚返回的计数。
+    emit('updated', id, { content: savedContent, updateTime, authorNickname, authorAvatar, canEdit, canDelete })
     message.success('修改已保存')
   } catch (error) {
     if (!removeUnavailablePost(error)) {
@@ -94,6 +105,22 @@ async function confirmDelete() {
     deleting.value = false
   }
 }
+
+async function toggleLike() {
+  if (changingLike.value) return
+  const { id, likedByMe } = props.post
+  changingLike.value = true
+  try {
+    const result = await setCommunityPostLiked(id, !likedByMe)
+    emit('updated', id, result)
+  } catch (error) {
+    if (!removeUnavailablePost(error)) {
+      message.error(error instanceof Error ? error.message : '点赞状态更新失败，请重试')
+    }
+  } finally {
+    changingLike.value = false
+  }
+}
 </script>
 
 <template>
@@ -118,6 +145,33 @@ async function confirmDelete() {
 
       <p class="post-content" :class="{ 'post-preview': detailTo }">{{ post.content }}</p>
     </component>
+
+    <footer class="post-interactions">
+      <button
+        type="button"
+        class="post-stat post-action"
+        :aria-pressed="post.likedByMe"
+        :title="post.likedByMe ? '取消点赞' : '点赞'"
+        :disabled="changingLike"
+        @click="toggleLike"
+      >
+        <LikeFilled v-if="post.likedByMe" aria-hidden="true" />
+        <LikeOutlined v-else aria-hidden="true" />
+        <span>点赞 {{ post.likeCount }}</span>
+      </button>
+      <RouterLink v-if="detailTo" :to="detailTo" target="_blank" rel="noopener" class="post-stat post-action">
+        <CommentOutlined aria-hidden="true" />
+        <span>评论 {{ post.commentCount }}</span>
+      </RouterLink>
+      <a v-else href="#community-comments" class="post-stat post-action">
+        <CommentOutlined aria-hidden="true" />
+        <span>评论 {{ post.commentCount }}</span>
+      </a>
+      <span class="post-stat post-views">
+        <EyeOutlined aria-hidden="true" />
+        <span>阅览 {{ post.viewCount }}</span>
+      </span>
+    </footer>
 
     <a-dropdown v-if="canManage" :trigger="['click']" placement="bottomRight">
       <button type="button" class="post-menu" aria-haspopup="menu" :aria-label="`${authorName}的动态操作`">
@@ -281,6 +335,51 @@ a.post-body:hover {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 7;
+}
+
+.post-interactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-inline: var(--post-padding);
+  padding-block: 7px;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.post-stat {
+  display: inline-flex;
+  min-height: var(--nav-item-height);
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.post-action {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.post-action:hover,
+.post-action[aria-pressed='true'] {
+  background: var(--color-accent-soft);
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.post-action:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.post-views {
+  color: var(--color-text-light);
 }
 
 .delete-error {

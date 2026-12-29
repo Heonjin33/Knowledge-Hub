@@ -1,7 +1,22 @@
 import { ApiError, apiClient, type AxiosResponse } from '@/utils/request'
-import type { ApiResponse, CommunityPostPage, CommunityPostQuery, CommunityPostVO } from '@/types'
+import type {
+  ApiResponse,
+  CommunityCommentCreatedVO,
+  CommunityCommentDeletedVO,
+  CommunityCommentPage,
+  CommunityPageQuery,
+  CommunityPostLikeVO,
+  CommunityPostPage,
+  CommunityPostQuery,
+  CommunityPostViewVO,
+  CommunityPostVO,
+} from '@/types'
 
 const POSTS_URL = '/community/posts'
+
+function postUrl(postId: string) {
+  return `${POSTS_URL}/${encodeURIComponent(postId)}`
+}
 
 async function readCommunityResponse<T>(request: Promise<AxiosResponse<ApiResponse<T>>>): Promise<T> {
   try {
@@ -20,7 +35,7 @@ export function listCommunityPosts(params: CommunityPostQuery): Promise<Communit
 }
 
 export function getCommunityPost(postId: string): Promise<CommunityPostVO> {
-  return readCommunityResponse(apiClient.get(`${POSTS_URL}/${encodeURIComponent(postId)}`))
+  return readCommunityResponse(apiClient.get(postUrl(postId)))
 }
 
 export function createCommunityPost(content: string): Promise<CommunityPostVO> {
@@ -28,9 +43,30 @@ export function createCommunityPost(content: string): Promise<CommunityPostVO> {
 }
 
 export function updateCommunityPost(postId: string, content: string): Promise<CommunityPostVO> {
-  return readCommunityResponse(apiClient.put(`${POSTS_URL}/${encodeURIComponent(postId)}`, { content }))
+  return readCommunityResponse(apiClient.put(postUrl(postId), { content }))
 }
 
 export function deleteCommunityPost(postId: string): Promise<boolean> {
-  return readCommunityResponse(apiClient.delete(`${POSTS_URL}/${encodeURIComponent(postId)}`))
+  return readCommunityResponse(apiClient.delete(postUrl(postId)))
+}
+
+export function listCommunityComments(postId: string, params: CommunityPageQuery): Promise<CommunityCommentPage> {
+  return readCommunityResponse(apiClient.get(`${postUrl(postId)}/comments`, { params }))
+}
+
+export function createCommunityComment(postId: string, content: string): Promise<CommunityCommentCreatedVO> {
+  return readCommunityResponse(apiClient.post(`${postUrl(postId)}/comments`, { content }))
+}
+
+export function deleteCommunityComment(postId: string, commentId: string): Promise<CommunityCommentDeletedVO> {
+  return readCommunityResponse(apiClient.delete(`${postUrl(postId)}/comments/${encodeURIComponent(commentId)}`))
+}
+
+export function setCommunityPostLiked(postId: string, liked: boolean): Promise<CommunityPostLikeVO> {
+  const url = `${postUrl(postId)}/like`
+  return readCommunityResponse(liked ? apiClient.put(url) : apiClient.delete(url))
+}
+
+export function reportCommunityPostView(postId: string): Promise<CommunityPostViewVO> {
+  return readCommunityResponse(apiClient.post(`${postUrl(postId)}/views`))
 }

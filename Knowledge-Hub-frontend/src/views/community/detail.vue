@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
-import { getCommunityPost } from '@/api'
-import type { CommunityPostVO } from '@/types'
+import { getCommunityPost, reportCommunityPostView } from '@/api'
+import type { CommunityPostUpdate, CommunityPostVO } from '@/types'
 import { ApiError } from '@/utils/request'
 import PostCard from './PostCard.vue'
+import PostComments from './PostComments.vue'
 import './controls.css'
 
 const route = useRoute()
@@ -35,6 +36,54 @@ async function loadPost() {
       error instanceof Error ? error.message : '动态加载失败，请重试'
   } finally {
     if (version === requestVersion) loading.value = false
+  }
+
+  const openedPost = post.value
+  if (version !== requestVersion || !openedPost) return
+  // 等内容渲染后再上报。过期的详情请求和页内互动都不会触发上报。
+  await nextTick()
+  if (version === requestVersion && post.value?.id === openedPost.id) {
+    void recordView(openedPost.id, version)
+  }
+}
+
+function updatePost(id: string, changes: CommunityPostUpdate) {
+  if (post.value?.id === id) post.value = { ...post.value, ...changes }
+}
+
+function updateCommentCount(id: string, commentCount: string) {
+  updatePost(id, { commentCount })
+}
+
+function showUnavailable(id: string) {
+  if (post.value?.id !== id) return
+  requestVersion++
+  post.value = null
+  unavailable.value = true
+  loadError.value = '帖子已删除或不存在'
+}
+
+async function recordView(id: string, version: number) {
+  try {
+    const result = await reportCommunityPostView(id)
+    if (version === requestVersion) updatePost(id, result)
+  } catch (error) {
+    if (version !== requestVersion) return
+    if (error instanceof ApiError && error.code === 40400) {
+      showUnavailable(id)
+      return
+    }
+    if (error instanceof ApiError && error.code === 40100) return
+
+    // 上报失败时服务端可能已经记数，只读取最新计数，避免重发累加请求。
+    try {
+      const { viewCount } = await getCommunityPost(id)
+      if (version === requestVersion) updatePost(id, { viewCount })
+    } catch (refreshError) {
+      if (version === requestVersion && refreshError instanceof ApiError && refreshError.code === 40400) {
+        showUnavailable(id)
+      }
+    }
   }
 }
 
@@ -66,13 +115,16 @@ function returnToFeed() {
       <p role="alert">{{ loadError }}</p>
       <a-button v-if="!unavailable" class="community-button" @click="loadPost">重试</a-button>
     </div>
-    <PostCard
-      v-else-if="post"
-      :key="post.id"
-      :post="post"
-      @updated="post = $event"
-      @removed="returnToFeed"
-    />
+    <template v-else-if="post">
+      <PostCard :key="`post-${post.id}`" :post="post" @updated="updatePost" @removed="returnToFeed" />
+      <PostComments
+        :key="`comments-${post.id}`"
+        :post-id="post.id"
+        :comment-count="post.commentCount"
+        @count-changed="updateCommentCount"
+        @unavailable="showUnavailable"
+      />
+    </template>
   </div>
 </template>
 

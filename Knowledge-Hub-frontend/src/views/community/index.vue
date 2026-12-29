@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { createCommunityPost, listCommunityPosts } from '@/api'
-import type { CommunityPostScope, CommunityPostVO } from '@/types'
+import type { CommunityPostScope, CommunityPostUpdate, CommunityPostVO } from '@/types'
 import PostCard from './PostCard.vue'
 import PostForm from './PostForm.vue'
 import './controls.css'
@@ -110,8 +110,8 @@ async function publish(content: string) {
   }
 }
 
-function replacePost(updated: CommunityPostVO) {
-  posts.value = posts.value.map(post => post.id === updated.id ? updated : post)
+function updatePost(id: string, changes: CommunityPostUpdate) {
+  posts.value = posts.value.map(post => post.id === id ? { ...post, ...changes } : post)
 }
 
 function refreshAfterRemoval(id: string) {
@@ -170,7 +170,7 @@ function refreshAfterRemoval(id: string) {
             :key="post.id"
             :post="post"
             :detail-to="{ name: 'CommunityPostDetail', params: { postId: post.id }, query: route.query }"
-            @updated="replacePost"
+            @updated="updatePost"
             @removed="refreshAfterRemoval"
           />
           <div v-if="total > PAGE_SIZE" class="feed-pagination">
