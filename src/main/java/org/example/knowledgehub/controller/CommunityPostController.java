@@ -11,7 +11,12 @@ import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.model.dto.community.CommunityPostWriteRequest;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.model.vo.classroom.PageVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentCreatedVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentDeletedVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostLikeVO;
 import org.example.knowledgehub.model.vo.community.CommunityPostVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostViewVO;
 import org.example.knowledgehub.service.CommunityPostService;
 import org.example.knowledgehub.service.UserService;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -60,21 +65,20 @@ public class CommunityPostController {
                 !"all".equals(scope) && !"mine".equals(scope),
                 ErrorCode.PARAMS_ERROR, "scope 只能是 all 或 mine"
         );
-        ThrowUtils.throwIf(pageNum < 1, ErrorCode.PARAMS_ERROR, "pageNum 必须大于等于 1");
-        ThrowUtils.throwIf(pageSize < 1 || pageSize > 50, ErrorCode.PARAMS_ERROR, "pageSize 必须在 1 到 50 之间");
+        validatePage(pageNum, pageSize);
 
         PageVO<CommunityPostVO> result = communityPostService.listPosts(loginUser, scope, pageNum, pageSize);
         return ResultUtils.success(result);
     }
 
     /**
-     * 查询一条未删除的帖子，并返回当前账号可执行的操作。
+     * 读取可见帖子的内容、互动摘要和当前账号的操作权限。阅览量由上报接口更新。
      */
     @GetMapping("/posts/{postId}")
     public BaseResponse<CommunityPostVO> getPost(@PathVariable("postId") String postId,
                                                 HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        return ResultUtils.success(communityPostService.getPost(loginUser, parsePostId(postId)));
+        return ResultUtils.success(communityPostService.getPost(loginUser, parseId(postId, "postId")));
     }
 
     /**
@@ -95,7 +99,7 @@ public class CommunityPostController {
                                                    @RequestBody CommunityPostWriteRequest body,
                                                    HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        return ResultUtils.success(communityPostService.updatePost(loginUser, parsePostId(postId),
+        return ResultUtils.success(communityPostService.updatePost(loginUser, parseId(postId, "postId"),
                 readTextContent(body)));
     }
 
@@ -106,7 +110,78 @@ public class CommunityPostController {
     public BaseResponse<Boolean> deletePost(@PathVariable("postId") String postId,
                                             HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        return ResultUtils.success(communityPostService.deletePost(loginUser, parsePostId(postId)));
+        return ResultUtils.success(communityPostService.deletePost(loginUser, parseId(postId, "postId")));
+    }
+
+    /**
+     * 分页查询指定帖子的可见评论。默认从第 1 页开始，每页 10 条。
+     * 响应包含当前账号对每条评论的删除权限。
+     */
+    @GetMapping("/posts/{postId}/comments")
+    public BaseResponse<PageVO<CommunityCommentVO>> listComments(
+            @PathVariable("postId") String postId,
+            @RequestParam(name = "pageNum", defaultValue = "1") int pageNum,
+            @RequestParam(name = "pageSize", defaultValue = "10") int pageSize,
+            HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        validatePage(pageNum, pageSize);
+        return ResultUtils.success(communityPostService.listComments(loginUser, parseId(postId, "postId"),
+                pageNum, pageSize));
+    }
+
+    /**
+     * 使用 Session 中的账号发表评论。请求体提供纯文本正文，响应返回新评论和更新后的评论数。
+     */
+    @PostMapping("/posts/{postId}/comments")
+    public BaseResponse<CommunityCommentCreatedVO> createComment(@PathVariable("postId") String postId,
+                                                                  @RequestBody CommunityPostWriteRequest body,
+                                                                  HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.createComment(loginUser, parseId(postId, "postId"),
+                readTextContent(body)));
+    }
+
+    /**
+     * 逻辑删除指定帖子下的一条评论并返回评论数。评论作者和平台教师可以操作。
+     */
+    @DeleteMapping("/posts/{postId}/comments/{commentId}")
+    public BaseResponse<CommunityCommentDeletedVO> deleteComment(@PathVariable("postId") String postId,
+                                                                  @PathVariable("commentId") String commentId,
+                                                                  HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.deleteComment(loginUser, parseId(postId, "postId"),
+                parseId(commentId, "commentId")));
+    }
+
+    /**
+     * 将当前账号的状态设为已点赞，重复请求也返回当前点赞状态和总数。
+     */
+    @PutMapping("/posts/{postId}/like")
+    public BaseResponse<CommunityPostLikeVO> likePost(@PathVariable("postId") String postId,
+                                                      HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.setLiked(loginUser, parseId(postId, "postId"), true));
+    }
+
+    /**
+     * 将当前账号的状态设为未点赞，重复请求也返回当前点赞状态和总数。
+     */
+    @DeleteMapping("/posts/{postId}/like")
+    public BaseResponse<CommunityPostLikeVO> unlikePost(@PathVariable("postId") String postId,
+                                                        HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.setLiked(loginUser, parseId(postId, "postId"), false));
+    }
+
+    /**
+     * 接收详情页的阅览上报。每次成功上报增加一次阅览并返回累计值。
+     */
+    @PostMapping("/posts/{postId}/views")
+    public BaseResponse<CommunityPostViewVO> reportView(@PathVariable("postId") String postId,
+                                                        HttpServletRequest request) {
+        // 按请求次数计数，Session 用于确认账号有权阅览可见帖子。
+        userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.reportView(parseId(postId, "postId")));
     }
 
     /**
@@ -125,14 +200,18 @@ public class CommunityPostController {
         return ResultUtils.error(ErrorCode.PARAMS_ERROR, "请求体必须是有效的 JSON 对象");
     }
 
-    /**
-     * 将十进制路径参数转换为数据库使用的正整数 ID。
-     */
-    private long parsePostId(String postId) {
-        String message = "postId 必须是有效的正整数";
-        ThrowUtils.throwIf(!postId.matches("[0-9]+"), ErrorCode.PARAMS_ERROR, message);
+    /** 校验帖子和评论共用的分页范围。 */
+    private void validatePage(int pageNum, int pageSize) {
+        ThrowUtils.throwIf(pageNum < 1, ErrorCode.PARAMS_ERROR, "pageNum 必须大于等于 1");
+        ThrowUtils.throwIf(pageSize < 1 || pageSize > 50, ErrorCode.PARAMS_ERROR, "pageSize 必须在 1 到 50 之间");
+    }
+
+    /** 将十进制路径参数转换为数据库使用的正整数 ID。 */
+    private long parseId(String value, String name) {
+        String message = name + " 必须是有效的正整数";
+        ThrowUtils.throwIf(!value.matches("[0-9]+"), ErrorCode.PARAMS_ERROR, message);
         try {
-            long id = Long.parseLong(postId);
+            long id = Long.parseLong(value);
             ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR, message);
             return id;
         } catch (NumberFormatException e) {
