@@ -3,6 +3,13 @@ import type { ApiResponse } from '@/types'
 
 const API_BASE_URL = '/api'
 
+class ApiError extends Error {
+  constructor(readonly code: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
@@ -24,7 +31,9 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
     if (response.data.code !== 0) {
-      return Promise.reject(new Error(response.data.message || `请求失败 (${response.data.code})`))
+      return Promise.reject(new ApiError(
+        response.data.code, response.data.message || `请求失败 (${response.data.code})`
+      ))
     }
     return response
   },
@@ -37,7 +46,8 @@ apiClient.interceptors.response.use(
         return Promise.reject(new Error('请先登录'))
       }
       
-      return Promise.reject(new Error(message || `请求失败 (${code})`))
+      const errorMessage = message || `请求失败 (${code})`
+      return Promise.reject(typeof code === 'number' ? new ApiError(code, errorMessage) : new Error(errorMessage))
     }
     
     if (error.request) {
@@ -48,4 +58,4 @@ apiClient.interceptors.response.use(
   }
 )
 
-export { apiClient, type AxiosResponse }
+export { ApiError, apiClient, type AxiosResponse }

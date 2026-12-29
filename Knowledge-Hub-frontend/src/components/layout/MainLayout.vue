@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { DatabaseOutlined, DownOutlined, HomeOutlined, MessageOutlined, TeamOutlined } from '@ant-design/icons-vue'
+import { DatabaseOutlined, DownOutlined, GlobalOutlined, HomeOutlined, MessageOutlined, TeamOutlined } from '@ant-design/icons-vue'
 import BrandMark from '@/components/layout/BrandMark.vue'
 import { useUserStore } from '@/stores'
 
@@ -13,6 +13,7 @@ const navItems = computed(() => [
   { to: '/', label: '首页', icon: HomeOutlined },
   { to: '/ai-assistant', label: 'AI 助教', icon: MessageOutlined },
   { to: '/classroom', label: '我的班级', icon: TeamOutlined },
+  { to: '/community', label: '动态广场', icon: GlobalOutlined },
   ...(userStore.isAdmin
     ? [{ to: '/admin/rag', label: 'RAG 知识库', icon: DatabaseOutlined }]
     : []),
@@ -165,15 +166,15 @@ async function handleLogout() {
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: var(--nav-item-font-size);
   text-decoration: none;
   transition: background var(--ease-ui), color var(--ease-ui);
 }
 
 .site-nav a {
-  height: 36px;
+  height: var(--nav-item-height);
   gap: 8px;
-  padding-inline: 12px;
+  padding-inline: var(--nav-item-padding);
   white-space: nowrap;
 }
 
@@ -252,7 +253,7 @@ async function handleLogout() {
   transform: none;
 }
 
-@media (max-width: 740px) {
+@media (max-width: 840px) {
   .header-content {
     gap: 12px;
   }
@@ -309,11 +310,9 @@ async function handleLogout() {
   .site-nav.is-open {
     display: flex;
   }
+}
 
-  .site-nav a {
-    height: 44px;
-  }
-
+@media (max-width: 740px) {
   .workspace {
     padding-block: 20px;
   }

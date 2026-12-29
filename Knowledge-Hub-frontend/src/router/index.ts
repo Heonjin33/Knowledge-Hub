@@ -50,6 +50,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '班级空间' }
       },
       {
+        path: 'community',
+        name: 'Community',
+        component: () => import('@/views/community/index.vue'),
+        meta: { title: '动态广场' }
+      },
+      {
+        path: 'community/posts/:postId',
+        name: 'CommunityPostDetail',
+        component: () => import('@/views/community/detail.vue'),
+        meta: { title: '动态详情' }
+      },
+      {
         path: 'admin/rag',
         name: 'RagAdmin',
         component: () => import('@/views/admin/rag.vue'),

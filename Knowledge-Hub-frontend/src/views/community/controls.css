@@ -1,0 +1,33 @@
+.community-button.ant-btn {
+  height: var(--nav-item-height);
+  padding-inline: var(--nav-item-padding);
+  border-radius: var(--radius-md);
+  font-size: var(--nav-item-font-size);
+}
+
+.community-menu.ant-dropdown-menu .ant-dropdown-menu-item {
+  min-height: var(--nav-item-height);
+  padding-inline: var(--nav-item-padding);
+  font-size: var(--nav-item-font-size);
+}
+
+.community-pagination.ant-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.community-pagination.ant-pagination :is(
+  .ant-pagination-item,
+  .ant-pagination-prev,
+  .ant-pagination-next,
+  .ant-pagination-jump-prev,
+  .ant-pagination-jump-next
+) {
+  min-width: var(--nav-item-height);
+  height: var(--nav-item-height);
+  margin-inline-end: 0;
+  font-size: var(--nav-item-font-size);
+  line-height: calc(var(--nav-item-height) - 2px);
+}
