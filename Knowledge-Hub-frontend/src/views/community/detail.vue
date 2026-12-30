@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { getCommunityPost, reportCommunityPostView } from '@/api'
 import type { CommunityPostDetailVO, CommunityPostUpdate } from '@/types'
 import { ApiError } from '@/utils/request'
+import ArticleOutline from './ArticleOutline.vue'
 import PostCard from './PostCard.vue'
 import PostComments from './PostComments.vue'
+import { renderCommunityMarkdown } from './communityMarkdown'
 import './controls.css'
 
 const route = useRoute()
@@ -13,6 +15,9 @@ const router = useRouter()
 const backTo = computed(() => ({ name: 'Community', query: route.query }))
 const heading = ref<HTMLElement>()
 const post = ref<CommunityPostDetailVO | null>(null)
+const postRegion = ref<HTMLElement>()
+const articleSource = computed(() => post.value?.contentFormat === 'MARKDOWN' ? post.value.content : null)
+const article = computed(() => articleSource.value === null ? null : renderCommunityMarkdown(articleSource.value))
 const loading = ref(true)
 const loadError = ref('')
 const unavailable = ref(false)
@@ -95,7 +100,7 @@ function returnToFeed() {
 </script>
 
 <template>
-  <div class="community-detail">
+  <div class="community-detail" :class="{ 'community-detail--with-outline': article?.headings.length }">
     <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
 
     <div v-if="loading" class="detail-state" role="status" aria-label="正在加载动态">
@@ -106,9 +111,24 @@ function returnToFeed() {
       <a-button v-if="!unavailable" class="community-button" @click="loadPost">重试</a-button>
     </div>
     <template v-else-if="post">
-      <PostCard :key="`post-${post.id}`" :post="post" @updated="updatePost" @removed="returnToFeed" />
+      <div ref="postRegion" class="detail-post">
+        <PostCard
+          :key="`post-${post.id}`"
+          :post="post"
+          :article-html="article?.html"
+          @updated="updatePost"
+          @removed="returnToFeed"
+        />
+        <ArticleOutline
+          v-if="article?.headings.length && postRegion"
+          :key="`outline-${post.id}`"
+          :headings="article.headings"
+          :region="postRegion"
+        />
+      </div>
       <PostComments
         :key="`comments-${post.id}`"
+        class="detail-comments"
         :post-id="post.id"
         :comment-count="post.commentCount"
         @updated="updatePost"
@@ -123,6 +143,37 @@ function returnToFeed() {
   display: grid;
   min-width: 0;
   gap: 16px;
+}
+
+.community-detail--with-outline {
+  grid-template-columns: minmax(0, 1fr) clamp(190px, 27%, 320px);
+  column-gap: clamp(16px, 2vw, 24px);
+}
+
+.community-detail--with-outline > .page-title,
+.community-detail--with-outline > .detail-post {
+  grid-column: 1 / -1;
+}
+
+.community-detail--with-outline > .detail-post {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  row-gap: 16px;
+}
+
+.detail-comments {
+  grid-column: 1;
+}
+
+@media (max-width: 760px) {
+  .community-detail--with-outline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-post > .article-outline {
+    grid-row: 1;
+  }
 }
 
 .detail-state {

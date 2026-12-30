@@ -20,6 +20,17 @@ export const MAX_ARTICLE_IMAGES = 20
 export const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp'
 
+export interface MarkdownHeading {
+  id: string
+  level: number
+  text: string
+}
+
+interface MarkdownEnvironment {
+  headingIds: Set<string>
+  headings: MarkdownHeading[]
+}
+
 export function isCommunityImageUrl(url: string) {
   return /^\/api\/media\/community\/[1-9]\d{0,18}$/.test(url)
 }
@@ -77,20 +88,28 @@ markdown.renderer.rules.link_open = (tokens, index, options, _env, renderer) => 
 }
 
 markdown.renderer.rules.heading_open = (tokens, index, options, env, renderer) => {
-  const text = tokens[index + 1]?.children
-    ?.filter(token => token.type === 'text' || token.type === 'code_inline')
-    .map(token => token.content).join('') ?? ''
+  const inlineTokens = tokens[index + 1]?.children ?? []
+  const text = inlineTokens.filter(token => token.type === 'text' || token.type === 'code_inline')
+    .map(token => token.content).join('')
   const slug = text.toLowerCase().trim().replace(/\s+/gu, '-').replace(/[^\p{L}\p{N}_-]/gu, '') || 'heading'
-  const ids = env.headingIds as Set<string>
+  const { headingIds, headings } = env as MarkdownEnvironment
   let id = slug
-  for (let repeat = 2; ids.has(id); repeat++) id = slug + '-' + repeat
-  ids.add(id)
-  tokens[index].attrSet('id', id)
+  for (let repeat = 2; headingIds.has(id); repeat++) id = slug + '-' + repeat
+  headingIds.add(id)
+  const heading = tokens[index]
+  const label = inlineTokens.map(token => token.type === 'code_inline'
+    ? token.content
+    : renderer.renderInlineAsText([token], options, env)).join('').replace(/\s+/gu, ' ').trim()
+  headings.push({ id, level: Number(heading.tag.slice(1)), text: label || '未命名标题' })
+  heading.attrSet('id', id)
+  heading.attrSet('tabindex', '-1')
   return renderer.renderToken(tokens, index, options)
 }
 
 export function renderCommunityMarkdown(source: string) {
-  return markdown.render(source, { headingIds: new Set<string>() })
+  const env: MarkdownEnvironment = { headingIds: new Set(), headings: [] }
+  const html = markdown.render(source, env)
+  return { html, headings: env.headings }
 }
 
 export function inspectCommunityImages(source: string) {

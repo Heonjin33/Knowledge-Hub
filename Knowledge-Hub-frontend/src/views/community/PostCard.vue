@@ -22,6 +22,7 @@ import PostForm from './PostForm.vue'
 const props = defineProps<{
   post: CommunityPostDetailVO | CommunityPostListItemVO
   detailTo?: RouteLocationRaw
+  articleHtml?: string
 }>()
 const emit = defineEmits<{
   updated: [id: string, changes: CommunityPostUpdate]
@@ -33,6 +34,7 @@ const authorInitial = computed(() => Array.from(authorName.value)[0])
 const route = useRoute()
 const router = useRouter()
 const isArticle = computed(() => props.post.contentFormat === 'MARKDOWN')
+const isArticleDetail = computed(() => isArticle.value && !props.detailTo)
 const body = computed(() => 'content' in props.post ? props.post.content : '')
 const topComment = computed(() => 'topComment' in props.post ? props.post.topComment : null)
 const previewText = computed(() => {
@@ -179,7 +181,7 @@ async function toggleLike() {
 </script>
 
 <template>
-  <article class="post-card" :class="{ 'has-menu': canManage }">
+  <article class="post-card" :class="{ 'has-menu': canManage, 'article-detail-card': isArticleDetail }">
     <component
       :is="detailTo ? RouterLink : 'div'"
       :to="detailTo"
@@ -188,19 +190,21 @@ async function toggleLike() {
       :aria-label="detailTo ? `在新标签页打开${post.title || authorName + '发布的动态'}` : undefined"
       class="post-body"
     >
+      <h2 v-if="isArticleDetail" class="article-title">{{ post.title }}</h2>
       <header class="post-header">
-        <a-avatar :src="post.authorAvatar || undefined" :size="42" class="post-avatar" aria-hidden="true">
+        <a-avatar :src="post.authorAvatar || undefined" :size="isArticleDetail ? 32 : 42" class="post-avatar" aria-hidden="true">
           {{ authorInitial }}
         </a-avatar>
         <div class="author-meta">
-          <h2 class="post-author">{{ authorName }}</h2>
+          <component :is="isArticleDetail ? 'span' : 'h2'" class="post-author">{{ authorName }}</component>
           <CommunityTime :value="post.createTime" />
+          <span v-if="isArticleDetail" class="article-views">阅读 {{ post.viewCount }}</span>
         </div>
       </header>
 
-      <h2 v-if="isArticle" class="article-title">{{ post.title }}</h2>
+      <h2 v-if="isArticle && detailTo" class="article-title">{{ post.title }}</h2>
       <p v-if="detailTo" class="post-content post-preview">{{ post.summary }}</p>
-      <MarkdownContent v-else-if="isArticle" class="post-content post-markdown" :source="body" />
+      <MarkdownContent v-else-if="isArticleDetail" class="post-content post-markdown" :html="articleHtml ?? ''" />
       <p v-else class="post-content">{{ body }}</p>
     </component>
 
@@ -237,7 +241,7 @@ async function toggleLike() {
         <CommentOutlined aria-hidden="true" />
         <span>评论 {{ post.commentCount }}</span>
       </a>
-      <span class="post-stat post-views">
+      <span v-if="!isArticleDetail" class="post-stat post-views">
         <EyeOutlined aria-hidden="true" />
         <span>阅览 {{ post.viewCount }}</span>
       </span>
@@ -431,6 +435,38 @@ a.post-body:hover {
 
 .article-title + .post-content {
   margin-top: 8px;
+}
+
+.article-detail-card .article-title {
+  margin-top: 0;
+  font-size: clamp(23px, 3vw, 32px);
+  text-wrap: wrap;
+}
+
+.article-detail-card.has-menu .article-title {
+  padding-inline-end: calc(var(--nav-item-height) + 8px);
+}
+
+.article-detail-card .post-header {
+  margin-top: 12px;
+  padding-inline-end: 0;
+}
+
+.article-detail-card .author-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.article-detail-card .post-author {
+  max-width: 100%;
+  font-size: 14px;
+}
+
+.article-views {
+  color: var(--color-text-light);
+  font-size: 13px;
 }
 
 .post-content.post-markdown {

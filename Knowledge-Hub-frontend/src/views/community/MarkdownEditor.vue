@@ -10,6 +10,7 @@ import { drawSelection, EditorView, keymap, placeholder } from '@codemirror/view
 import { uploadCommunityImage } from '@/api'
 import {
   IMAGE_ACCEPT, inspectCommunityImages, isCommunityImageUrl, MAX_ARTICLE_IMAGES, MAX_IMAGE_SIZE,
+  renderCommunityMarkdown,
 } from './communityMarkdown'
 import MarkdownContent from './MarkdownContent.vue'
 import { markdownSource } from './communitySourceEditor'
@@ -49,6 +50,7 @@ const previewSource = computed(() => uploads.value.reduce(
   (text, upload) => text.replace(upload.marker, ''),
   source.value,
 ))
+const previewHtml = computed(() => renderCommunityMarkdown(previewSource.value).html)
 const blocked = computed(() => uploads.value.length > 0 || source.value.includes('⟦图片上传-'))
 
 watch(blocked, value => emit('uploadState', value), { immediate: true, flush: 'sync' })
@@ -352,7 +354,7 @@ async function changeLayout(next: Layout) {
       </div>
       <section v-if="layout !== 'editor'" ref="previewPane" class="editor-preview" aria-label="文章预览"
         @scroll.passive="onScroll('preview', previewPane)">
-        <MarkdownContent v-if="previewSource.trim()" class="preview-content" :source="previewSource" />
+        <MarkdownContent v-if="previewSource.trim()" class="preview-content" :html="previewHtml" />
         <p v-else class="editor-placeholder">正文预览</p>
       </section>
     </div>

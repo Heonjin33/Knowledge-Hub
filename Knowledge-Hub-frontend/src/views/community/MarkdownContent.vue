@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { renderCommunityMarkdown } from './communityMarkdown'
-
-const props = defineProps<{ source: string }>()
-const html = computed(() => renderCommunityMarkdown(props.source))
+defineProps<{ html: string }>()
 </script>
 
 <template>
