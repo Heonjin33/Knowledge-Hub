@@ -17,6 +17,14 @@ import java.util.List;
 @Mapper
 public interface CommunityPostMapper extends BaseMapper<CommunityPost> {
 
+    /** 读取可见文章的问答材料，同时保留格式用于区分短动态。 */
+    @Select("""
+            SELECT content_format, title, content
+            FROM community_post
+            WHERE id = #{postId} AND is_delete = 0
+            """)
+    CommunityPost selectAssistantSource(@Param("postId") long postId);
+
     /**
      * 在编辑和互动事务中锁定可见帖子，与删帖操作按同一行锁协调。
      * 自定义 SQL 需要显式过滤已删除记录。

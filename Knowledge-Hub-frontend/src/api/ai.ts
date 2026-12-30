@@ -1,4 +1,5 @@
 import { apiClient, type AxiosResponse } from '@/utils/request'
+import { readSse } from '@/utils/sse'
 import type {
   ApiResponse,
   ChatConversation,
@@ -76,55 +77,17 @@ export async function chatWithAiStream(
     throw new Error(errorText || `请求失败 (${response.status})`)
   }
 
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder('utf-8')
-  let buffer = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const events = buffer.split(/\r?\n\r?\n/)
-    buffer = events.pop() || ''
-
-    for (const eventBlock of events) {
-      handleSseEvent(eventBlock, handlers)
+  return readSse(response.body, ({ name, data }) => {
+    if (!data) return
+    if (name === 'done' || data === '[DONE]') {
+      handlers.onDone?.()
+      return
     }
-  }
-
-  if (buffer.trim()) {
-    handleSseEvent(buffer, handlers)
-  }
-}
-
-function handleSseEvent(eventBlock: string, handlers: ChatStreamHandlers) {
-  const lines = eventBlock.split(/\r?\n/)
-  let eventName = ''
-  let data = ''
-
-  for (const line of lines) {
-    if (line.startsWith('event:')) {
-      eventName = line.slice(6).trim()
-      continue
+    try {
+      const payload = JSON.parse(data) as { d?: string }
+      handlers.onChunk(payload.d || '')
+    } catch {
+      handlers.onChunk(data)
     }
-
-    if (line.startsWith('data:')) {
-      data += line.slice(5).trimStart()
-    }
-  }
-
-  if (!data) return
-
-  if (eventName === 'done' || data === '[DONE]') {
-    handlers.onDone?.()
-    return
-  }
-
-  try {
-    const payload = JSON.parse(data) as { d?: string }
-    handlers.onChunk(payload.d || '')
-  } catch {
-    handlers.onChunk(data)
-  }
+  })
 }

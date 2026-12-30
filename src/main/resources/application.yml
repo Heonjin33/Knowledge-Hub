@@ -78,6 +78,10 @@ rag:
     max-summary-length: 100
     min-keywords: 3
 
+community:
+  article-assistant:
+    context-window-tokens: ${ARTICLE_ASSISTANT_CONTEXT_WINDOW_TOKENS:1000000}
+
 # Langchain4j ChatModel 配置（prototype，多并发安全）
 langchain4j:
   open-ai:

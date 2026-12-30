@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getCommunityPost, reportCommunityPostView } from '@/api'
 import type { CommunityPostDetailVO, CommunityPostUpdate } from '@/types'
 import { ApiError } from '@/utils/request'
+import ArticleAssistant from './ArticleAssistant.vue'
 import ArticleOutline from './ArticleOutline.vue'
 import PostCard from './PostCard.vue'
 import PostComments from './PostComments.vue'
@@ -101,7 +102,16 @@ function returnToFeed() {
 
 <template>
   <div class="community-detail" :class="{ 'community-detail--with-outline': article?.headings.length }">
-    <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
+    <header class="detail-header">
+      <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
+      <ArticleAssistant
+        v-if="post && article"
+        :key="post.id"
+        :post-id="post.id"
+        :title="post.title ?? undefined"
+        :region="postRegion"
+      />
+    </header>
 
     <div v-if="loading" class="detail-state" role="status" aria-label="正在加载动态">
       <a-skeleton avatar active :paragraph="{ rows: 3 }" />
@@ -150,9 +160,28 @@ function returnToFeed() {
   column-gap: clamp(16px, 2vw, 24px);
 }
 
-.community-detail--with-outline > .page-title,
+.detail-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.detail-header .page-title {
+  margin: 0;
+}
+
+.community-detail--with-outline > .detail-header,
 .community-detail--with-outline > .detail-post {
   grid-column: 1 / -1;
+}
+
+.community-detail--with-outline > .detail-header {
+  grid-template-columns: subgrid;
+}
+
+.community-detail--with-outline > .detail-header :deep(.article-assistant-entry) {
+  justify-self: center;
 }
 
 .community-detail--with-outline > .detail-post {
@@ -169,6 +198,10 @@ function returnToFeed() {
 @media (max-width: 760px) {
   .community-detail--with-outline {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .community-detail--with-outline > .detail-header {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .detail-post > .article-outline {
