@@ -9,13 +9,16 @@ import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.model.dto.community.CommunityPostWriteRequest;
+import org.example.knowledgehub.model.entity.CommunityPostFormat;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.model.vo.classroom.PageVO;
 import org.example.knowledgehub.model.vo.community.CommunityCommentCreatedVO;
 import org.example.knowledgehub.model.vo.community.CommunityCommentDeletedVO;
-import org.example.knowledgehub.model.vo.community.CommunityCommentVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentLikeVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentPageVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostDetailVO;
 import org.example.knowledgehub.model.vo.community.CommunityPostLikeVO;
-import org.example.knowledgehub.model.vo.community.CommunityPostVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostListItemVO;
 import org.example.knowledgehub.model.vo.community.CommunityPostViewVO;
 import org.example.knowledgehub.service.CommunityPostService;
 import org.example.knowledgehub.service.UserService;
@@ -55,7 +58,7 @@ public class CommunityPostController {
      * @return 当前页的帖子和分页信息
      */
     @GetMapping("/posts")
-    public BaseResponse<PageVO<CommunityPostVO>> listPosts(
+    public BaseResponse<PageVO<CommunityPostListItemVO>> listPosts(
             @RequestParam(name = "scope", defaultValue = "all") String scope,
             @RequestParam(name = "pageNum", defaultValue = "1") int pageNum,
             @RequestParam(name = "pageSize", defaultValue = "10") int pageSize,
@@ -67,7 +70,7 @@ public class CommunityPostController {
         );
         validatePage(pageNum, pageSize);
 
-        PageVO<CommunityPostVO> result = communityPostService.listPosts(loginUser, scope, pageNum, pageSize);
+        PageVO<CommunityPostListItemVO> result = communityPostService.listPosts(loginUser, scope, pageNum, pageSize);
         return ResultUtils.success(result);
     }
 
@@ -75,7 +78,7 @@ public class CommunityPostController {
      * 读取可见帖子的内容、互动摘要和当前账号的操作权限。阅览量由上报接口更新。
      */
     @GetMapping("/posts/{postId}")
-    public BaseResponse<CommunityPostVO> getPost(@PathVariable("postId") String postId,
+    public BaseResponse<CommunityPostDetailVO> getPost(@PathVariable("postId") String postId,
                                                 HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(communityPostService.getPost(loginUser, parseId(postId, "postId")));
@@ -85,22 +88,23 @@ public class CommunityPostController {
      * 以当前账号为作者发布帖子，返回新帖的详情。
      */
     @PostMapping("/posts")
-    public BaseResponse<CommunityPostVO> createPost(@RequestBody CommunityPostWriteRequest body,
+    public BaseResponse<CommunityPostDetailVO> createPost(@RequestBody CommunityPostWriteRequest body,
                                                    HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        return ResultUtils.success(communityPostService.createPost(loginUser, readTextContent(body)));
+        return ResultUtils.success(communityPostService.createPost(loginUser, readTextContent(body),
+                readContentFormat(body.contentFormat()), readTitle(body.title())));
     }
 
     /**
      * 将作者自己的帖子替换为请求中的完整正文。
      */
     @PutMapping("/posts/{postId}")
-    public BaseResponse<CommunityPostVO> updatePost(@PathVariable("postId") String postId,
+    public BaseResponse<CommunityPostDetailVO> updatePost(@PathVariable("postId") String postId,
                                                    @RequestBody CommunityPostWriteRequest body,
                                                    HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(communityPostService.updatePost(loginUser, parseId(postId, "postId"),
-                readTextContent(body)));
+                readTextContent(body), readContentFormat(body.contentFormat()), readTitle(body.title())));
     }
 
     /**
@@ -118,15 +122,18 @@ public class CommunityPostController {
      * 响应包含当前账号对每条评论的删除权限。
      */
     @GetMapping("/posts/{postId}/comments")
-    public BaseResponse<PageVO<CommunityCommentVO>> listComments(
+    public BaseResponse<CommunityCommentPageVO> listComments(
             @PathVariable("postId") String postId,
             @RequestParam(name = "pageNum", defaultValue = "1") int pageNum,
             @RequestParam(name = "pageSize", defaultValue = "10") int pageSize,
+            @RequestParam(name = "sort", defaultValue = "latest") String sort,
             HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         validatePage(pageNum, pageSize);
+        boolean hot = "hot".equals(sort);
+        ThrowUtils.throwIf(!hot && !"latest".equals(sort), ErrorCode.PARAMS_ERROR, "sort 只能是 latest 或 hot");
         return ResultUtils.success(communityPostService.listComments(loginUser, parseId(postId, "postId"),
-                pageNum, pageSize));
+                pageNum, pageSize, hot));
     }
 
     /**
@@ -151,6 +158,27 @@ public class CommunityPostController {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(communityPostService.deleteComment(loginUser, parseId(postId, "postId"),
                 parseId(commentId, "commentId")));
+    }
+
+    @PutMapping("/posts/{postId}/comments/{commentId}/like")
+    public BaseResponse<CommunityCommentLikeVO> likeComment(@PathVariable("postId") String postId,
+                                                            @PathVariable("commentId") String commentId,
+                                                            HttpServletRequest request) {
+        return setCommentLiked(postId, commentId, request, true);
+    }
+
+    @DeleteMapping("/posts/{postId}/comments/{commentId}/like")
+    public BaseResponse<CommunityCommentLikeVO> unlikeComment(@PathVariable("postId") String postId,
+                                                              @PathVariable("commentId") String commentId,
+                                                              HttpServletRequest request) {
+        return setCommentLiked(postId, commentId, request, false);
+    }
+
+    private BaseResponse<CommunityCommentLikeVO> setCommentLiked(String postId, String commentId,
+                                                                 HttpServletRequest request, boolean liked) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(communityPostService.setCommentLiked(loginUser, parseId(postId, "postId"),
+                parseId(commentId, "commentId"), liked));
     }
 
     /**
@@ -227,5 +255,24 @@ public class CommunityPostController {
         ThrowUtils.throwIf(content == null || !content.isTextual(), ErrorCode.PARAMS_ERROR,
                 "content 必须是字符串");
         return content.textValue();
+    }
+
+    private CommunityPostFormat readContentFormat(JsonNode format) {
+        if (format == null) {
+            return null;
+        }
+        return switch (format.asText()) {
+            case "PLAIN" -> CommunityPostFormat.PLAIN;
+            case "MARKDOWN" -> CommunityPostFormat.MARKDOWN;
+            default -> throw new BusinessException(ErrorCode.PARAMS_ERROR, "contentFormat 只能是 PLAIN 或 MARKDOWN");
+        };
+    }
+
+    private String readTitle(JsonNode title) {
+        if (title == null || title.isNull()) {
+            return null;
+        }
+        ThrowUtils.throwIf(!title.isTextual(), ErrorCode.PARAMS_ERROR, "title 必须是字符串或 null");
+        return title.textValue();
     }
 }

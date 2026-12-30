@@ -1,6 +1,7 @@
 package org.example.knowledgehub.model.vo.community;
 
 import lombok.Data;
+import org.example.knowledgehub.model.entity.CommunityPostFormat;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
@@ -23,8 +24,11 @@ public class CommunityPostVO implements Serializable {
     /** 作者头像地址，用户资料或头像不可用时为空。 */
     private String authorAvatar;
 
-    /** 纯文本正文，由前端以纯文本展示。 */
-    private String content;
+    private CommunityPostFormat contentFormat;
+
+    private String title;
+
+    private String summary;
 
     /** 首次发布时间，也是列表排序使用的时间。 */
     private LocalDateTime createTime;

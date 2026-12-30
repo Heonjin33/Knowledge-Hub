@@ -22,7 +22,7 @@ public interface CommunityPostMapper extends BaseMapper<CommunityPost> {
      * 自定义 SQL 需要显式过滤已删除记录。
      */
     @Select("""
-            SELECT id, author_id, content, create_time, update_time, comment_count, like_count, view_count
+            SELECT id, author_id, content_format, comment_count, like_count
             FROM community_post
             WHERE id = #{postId} AND is_delete = 0
             FOR UPDATE

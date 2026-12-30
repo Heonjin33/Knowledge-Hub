@@ -1,12 +1,15 @@
 package org.example.knowledgehub.service;
 
 import org.example.knowledgehub.model.entity.User;
+import org.example.knowledgehub.model.entity.CommunityPostFormat;
 import org.example.knowledgehub.model.vo.classroom.PageVO;
 import org.example.knowledgehub.model.vo.community.CommunityCommentCreatedVO;
 import org.example.knowledgehub.model.vo.community.CommunityCommentDeletedVO;
-import org.example.knowledgehub.model.vo.community.CommunityCommentVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentLikeVO;
+import org.example.knowledgehub.model.vo.community.CommunityCommentPageVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostDetailVO;
 import org.example.knowledgehub.model.vo.community.CommunityPostLikeVO;
-import org.example.knowledgehub.model.vo.community.CommunityPostVO;
+import org.example.knowledgehub.model.vo.community.CommunityPostListItemVO;
 import org.example.knowledgehub.model.vo.community.CommunityPostViewVO;
 
 /**
@@ -17,22 +20,23 @@ public interface CommunityPostService {
     /**
      * 分页查询可见帖子。{@code mine} 以登录账号 ID 筛选作者。
      */
-    PageVO<CommunityPostVO> listPosts(User loginUser, String scope, int pageNum, int pageSize);
+    PageVO<CommunityPostListItemVO> listPosts(User loginUser, String scope, int pageNum, int pageSize);
 
     /**
      * 读取未删除的帖子，并按当前账号计算操作权限。
      */
-    CommunityPostVO getPost(User loginUser, long postId);
+    CommunityPostDetailVO getPost(User loginUser, long postId);
 
     /**
      * 以登录账号为作者发布正文，返回新帖的详情。
      */
-    CommunityPostVO createPost(User loginUser, String content);
+    CommunityPostDetailVO createPost(User loginUser, String content, CommunityPostFormat format, String title);
 
     /**
      * 校验作者身份后替换正文，并保留首次发布时间。
      */
-    CommunityPostVO updatePost(User loginUser, long postId, String content);
+    CommunityPostDetailVO updatePost(User loginUser, long postId, String content,
+                                     CommunityPostFormat format, String title);
 
     /**
      * 由作者或平台教师删除帖子，并保留删除记录。
@@ -40,10 +44,10 @@ public interface CommunityPostService {
     boolean deletePost(User loginUser, long postId);
 
     /**
-     * 按发布时间和评论 ID 降序查询一页可见评论，并计算该账号的删评权限。
+     * 按最新或最热查询一页可见评论及该帖最热评论。
      * 父帖不存在或已删除时抛出资源不存在异常。
      */
-    PageVO<CommunityCommentVO> listComments(User loginUser, long postId, int pageNum, int pageSize);
+    CommunityCommentPageVO listComments(User loginUser, long postId, int pageNum, int pageSize, boolean hot);
 
     /**
      * 在可见帖子下发布一级评论。同一事务内保存评论和评论数，返回新评论及更新后的总数。
@@ -55,6 +59,8 @@ public interface CommunityPostService {
      * 保留首次删除的操作者和时间。
      */
     CommunityCommentDeletedVO deleteComment(User loginUser, long postId, long commentId);
+
+    CommunityCommentLikeVO setCommentLiked(User loginUser, long postId, long commentId, boolean liked);
 
     /**
      * 将当前账号的点赞状态设置为 {@code liked}，并返回该状态及帖子点赞总数。

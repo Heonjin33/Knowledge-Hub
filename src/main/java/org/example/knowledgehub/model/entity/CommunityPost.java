@@ -22,8 +22,14 @@ public class CommunityPost {
     /** 作者账号 ID，对应用户表主键。 */
     private Long authorId;
 
-    /** 纯文本正文，保留段落和换行。 */
+    /** 纯文本或 Markdown 源文。 */
     private String content;
+
+    private CommunityPostFormat contentFormat;
+
+    private String title;
+
+    private String summary;
 
     /** 逻辑删除标记，0 为正常，1 为已删除。 */
     @TableLogic(value = "0", delval = "1")

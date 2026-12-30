@@ -13,6 +13,8 @@ public record CommunityCommentVO(
         String authorAvatar,
         String content,
         LocalDateTime createTime,
-        boolean canDelete
+        boolean canDelete,
+        long likeCount,
+        boolean likedByMe
 ) {
 }

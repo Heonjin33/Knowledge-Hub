@@ -32,4 +32,6 @@ public class CommunityPostComment {
 
     /** 数据库生成的评论发布时间。 */
     private LocalDateTime createTime;
+
+    private Long likeCount;
 }
