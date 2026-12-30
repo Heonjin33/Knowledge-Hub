@@ -21,6 +21,18 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: '找回密码' }
   },
   {
+    path: '/community/articles/new',
+    name: 'CommunityArticleNew',
+    component: () => import('@/views/community/article.vue'),
+    meta: { requiresAuth: true, title: '写文章' }
+  },
+  {
+    path: '/community/posts/:postId/edit',
+    name: 'CommunityArticleEdit',
+    component: () => import('@/views/community/article.vue'),
+    meta: { requiresAuth: true, title: '编辑文章' }
+  },
+  {
     path: '/',
     component: () => import('@/components/layout/MainLayout.vue'),
     meta: { requiresAuth: true, title: '首页' },

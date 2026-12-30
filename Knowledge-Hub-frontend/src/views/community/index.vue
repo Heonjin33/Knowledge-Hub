@@ -2,14 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
+import { MorphIcon } from 'morphicons/vue'
 import { createCommunityPost, listCommunityPosts } from '@/api'
-import type { CommunityPostScope, CommunityPostUpdate, CommunityPostVO } from '@/types'
+import type { CommunityPostListItemVO, CommunityPostScope, CommunityPostUpdate } from '@/types'
 import PostCard from './PostCard.vue'
 import PostForm from './PostForm.vue'
 import './controls.css'
 
 const PAGE_SIZE = 10
 const MAX_PAGE_NUM = 2_147_483_647
+const shortPostIcon = 'M20 11v5a2 2 0 0 1-2 2H9l-5 3v-5a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2h8 M15 5h6 M18 2v6 M7 10h5 M7 14h7'
+const articleIcon = 'M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7 M13 3v5h5 M13 3l5 5v3 M8 12h4 M8 16h2 M14 20l1-4 5-5 3 3-5 5-4 1'
 const scopes = [
   { value: 'all', label: '全部动态' },
   { value: 'mine', label: '我的动态' },
@@ -23,17 +26,22 @@ const pageNum = computed(() => {
   return Number.isInteger(page) && page >= 1 && page <= MAX_PAGE_NUM ? page : 1
 })
 
-const posts = ref<CommunityPostVO[]>([])
+const posts = ref<CommunityPostListItemVO[]>([])
 const total = ref(0)
 const loading = ref(true)
 const loadError = ref('')
 const feed = ref<HTMLElement>()
+const composer = ref<HTMLElement>()
 const draft = ref('')
 const publishing = ref(false)
 const publishError = ref('')
 // 快速切换筛选或页码时，只使用最后一次请求的结果。
 let requestVersion = 0
 let active = true
+
+function focusComposer() {
+  composer.value?.querySelector<HTMLTextAreaElement>('textarea')?.focus()
+}
 
 function feedLocation(nextScope: CommunityPostScope, nextPage: number) {
   return {
@@ -94,7 +102,7 @@ async function publish(content: string) {
   publishing.value = true
   publishError.value = ''
   try {
-    await createCommunityPost(content)
+    await createCommunityPost({ content })
     if (!active) return
     draft.value = ''
     message.success('动态已发布')
@@ -126,11 +134,29 @@ function refreshAfterRemoval(id: string) {
       <h1 class="page-title">动态广场</h1>
     </header>
 
-    <section class="composer" aria-label="发布动态">
+    <section ref="composer" class="composer" aria-label="发布内容">
+      <div class="composer-actions" role="group" aria-label="发布类型">
+        <button type="button" class="composer-choice" aria-pressed="true" @click="focusComposer">
+          <MorphIcon :icon="shortPostIcon" :size="18" :stroke-width="1.65" reduced-motion="user" aria-hidden="true" />
+          发动态
+        </button>
+        <RouterLink
+          :to="{ name: 'CommunityArticleNew', query: route.query }"
+          class="composer-choice"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="在新标签页写文章"
+        >
+          <MorphIcon :icon="articleIcon" :size="18" :stroke-width="1.65" reduced-motion="user" aria-hidden="true" />
+          写文章
+        </RouterLink>
+      </div>
       <PostForm
         v-model="draft"
         input-id="community-composer"
         label="发布动态"
+        hide-label
+        hide-count
         submit-label="发布"
         placeholder="想分享些什么？"
         :busy="publishing"
@@ -200,6 +226,36 @@ function refreshAfterRemoval(id: string) {
 
 .community-heading {
   padding-top: 4px;
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.composer-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.composer-choice[aria-pressed='true'],
+.composer-choice:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-primary);
 }
 
 .composer,

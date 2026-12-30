@@ -1,4 +1,6 @@
 export type CommunityPostScope = 'all' | 'mine'
+export type CommunityPostFormat = 'PLAIN' | 'MARKDOWN'
+export type CommunityCommentSort = 'latest' | 'hot'
 
 export interface CommunityPageQuery {
   pageNum: number
@@ -9,12 +11,18 @@ export interface CommunityPostQuery extends CommunityPageQuery {
   scope: CommunityPostScope
 }
 
+export interface CommunityCommentQuery extends CommunityPageQuery {
+  sort: CommunityCommentSort
+}
+
 export interface CommunityPostVO {
   id: string
   authorId: string
   authorNickname: string | null
   authorAvatar: string | null
-  content: string
+  contentFormat: CommunityPostFormat
+  title: string | null
+  summary: string
   createTime: string
   updateTime: string
   canEdit: boolean
@@ -25,7 +33,26 @@ export interface CommunityPostVO {
   likedByMe: boolean
 }
 
-export type CommunityPostUpdate = Partial<Omit<CommunityPostVO, 'id'>>
+export interface CommunityPostDetailVO extends CommunityPostVO {
+  content: string
+}
+
+export interface CommunityPostListItemVO extends CommunityPostVO {
+  topComment: CommunityTopCommentVO | null
+}
+
+export interface CommunityTopCommentVO {
+  id: string
+  authorNickname: string | null
+  content: string
+}
+
+export type CommunityPostWrite = { content: string } & (
+  { contentFormat?: 'PLAIN'; title?: null } | { contentFormat: 'MARKDOWN'; title: string }
+)
+
+export type CommunityPostUpdate = Partial<Omit<CommunityPostVO, 'id'>> &
+  Partial<Pick<CommunityPostDetailVO, 'content'> & Pick<CommunityPostListItemVO, 'topComment'>>
 
 interface CommunityPage<T> {
   records: T[]
@@ -36,8 +63,10 @@ interface CommunityPage<T> {
   pages: string
 }
 
-export type CommunityPostPage = CommunityPage<CommunityPostVO>
-export type CommunityCommentPage = CommunityPage<CommunityCommentVO>
+export type CommunityPostPage = CommunityPage<CommunityPostListItemVO>
+export type CommunityCommentPage = CommunityPage<CommunityCommentVO> & {
+  topComment: CommunityTopCommentVO | null
+}
 
 export interface CommunityCommentVO {
   id: string
@@ -48,6 +77,8 @@ export interface CommunityCommentVO {
   content: string
   createTime: string
   canDelete: boolean
+  likeCount: string
+  likedByMe: boolean
 }
 
 export interface CommunityCommentDeletedVO {
@@ -66,4 +97,10 @@ export interface CommunityPostLikeVO {
 
 export interface CommunityPostViewVO {
   viewCount: string
+}
+
+export interface CommunityImageUploadVO {
+  imageId: string
+  url: string
+  expireTime: string
 }

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeftOutlined } from '@ant-design/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getCommunityPost, reportCommunityPostView } from '@/api'
-import type { CommunityPostUpdate, CommunityPostVO } from '@/types'
+import type { CommunityPostDetailVO, CommunityPostUpdate } from '@/types'
 import { ApiError } from '@/utils/request'
 import PostCard from './PostCard.vue'
 import PostComments from './PostComments.vue'
@@ -13,7 +12,7 @@ const route = useRoute()
 const router = useRouter()
 const backTo = computed(() => ({ name: 'Community', query: route.query }))
 const heading = ref<HTMLElement>()
-const post = ref<CommunityPostVO | null>(null)
+const post = ref<CommunityPostDetailVO | null>(null)
 const loading = ref(true)
 const loadError = ref('')
 const unavailable = ref(false)
@@ -49,10 +48,6 @@ async function loadPost() {
 
 function updatePost(id: string, changes: CommunityPostUpdate) {
   if (post.value?.id === id) post.value = { ...post.value, ...changes }
-}
-
-function updateCommentCount(id: string, commentCount: string) {
-  updatePost(id, { commentCount })
 }
 
 function showUnavailable(id: string) {
@@ -101,12 +96,7 @@ function returnToFeed() {
 
 <template>
   <div class="community-detail">
-    <header class="detail-heading">
-      <RouterLink :to="backTo" class="back-link">
-        <ArrowLeftOutlined aria-hidden="true" /> 返回广场
-      </RouterLink>
-      <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
-    </header>
+    <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
 
     <div v-if="loading" class="detail-state" role="status" aria-label="正在加载动态">
       <a-skeleton avatar active :paragraph="{ rows: 3 }" />
@@ -121,7 +111,7 @@ function returnToFeed() {
         :key="`comments-${post.id}`"
         :post-id="post.id"
         :comment-count="post.commentCount"
-        @count-changed="updateCommentCount"
+        @updated="updatePost"
         @unavailable="showUnavailable"
       />
     </template>
@@ -133,26 +123,6 @@ function returnToFeed() {
   display: grid;
   min-width: 0;
   gap: 16px;
-}
-
-.detail-heading {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-}
-
-.back-link {
-  display: inline-flex;
-  min-height: var(--nav-item-height);
-  align-items: center;
-  gap: 8px;
-  color: var(--color-primary);
-  font-size: var(--nav-item-font-size);
-  font-weight: 600;
-}
-
-.back-link:hover {
-  text-decoration: underline;
 }
 
 .detail-state {

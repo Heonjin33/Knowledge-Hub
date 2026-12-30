@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import {
   CommentOutlined,
   DeleteOutlined,
@@ -11,14 +11,16 @@ import {
   LikeOutlined,
 } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
-import dayjs from 'dayjs'
-import { deleteCommunityPost, setCommunityPostLiked, updateCommunityPost } from '@/api'
-import type { CommunityPostUpdate, CommunityPostVO } from '@/types'
+import { deleteCommunityPost, getCommunityPost, setCommunityPostLiked, updateCommunityPost } from '@/api'
+import type { CommunityPostDetailVO, CommunityPostListItemVO, CommunityPostUpdate } from '@/types'
 import { ApiError } from '@/utils/request'
+import CommunityTime from './CommunityTime.vue'
+import MarkdownContent from './MarkdownContent.vue'
+import PostComments from './PostComments.vue'
 import PostForm from './PostForm.vue'
 
 const props = defineProps<{
-  post: CommunityPostVO
+  post: CommunityPostDetailVO | CommunityPostListItemVO
   detailTo?: RouteLocationRaw
 }>()
 const emit = defineEmits<{
@@ -28,26 +30,76 @@ const emit = defineEmits<{
 
 const authorName = computed(() => props.post.authorNickname?.trim() || '用户')
 const authorInitial = computed(() => Array.from(authorName.value)[0])
-const publishedAt = computed(() => dayjs(props.post.createTime).format('YYYY-MM-DD HH:mm'))
+const route = useRoute()
+const router = useRouter()
+const isArticle = computed(() => props.post.contentFormat === 'MARKDOWN')
+const body = computed(() => 'content' in props.post ? props.post.content : '')
+const topComment = computed(() => 'topComment' in props.post ? props.post.topComment : null)
+const previewText = computed(() => {
+  const comment = topComment.value
+  if (!comment) return ''
+  return (comment.authorNickname?.trim() || '用户') + '：' + comment.content.replace(/\s+/gu, ' ').trim()
+})
+const commentsId = computed(() => 'community-comments-' + props.post.id)
+const commentsOpen = ref(false)
+const commentsMounted = ref(false)
 const canManage = computed(() => props.post.canEdit || props.post.canDelete)
 const editOpen = ref(false)
 const editContent = ref('')
 const editError = ref('')
 const editing = ref(false)
+const fetchingEdit = ref(false)
+const editLoadFailed = ref(false)
 const deleteOpen = ref(false)
 const deleteError = ref('')
 const deleting = ref(false)
 const changingLike = ref(false)
+let editRequest = 0
 
-function openEdit() {
+onBeforeUnmount(() => { editRequest++ })
+
+async function openEdit() {
   if (!props.post.canEdit) return
-  editContent.value = props.post.content
+  if (isArticle.value) {
+    void router.push({ name: 'CommunityArticleEdit', params: { postId: props.post.id }, query: route.query })
+    return
+  }
+  const version = ++editRequest
+  editContent.value = body.value
+  editLoadFailed.value = false
   editError.value = ''
   editOpen.value = true
+  if (!props.detailTo) return
+
+  fetchingEdit.value = true
+  try {
+    const result = await getCommunityPost(props.post.id)
+    if (version !== editRequest) return
+    if (!result.canEdit) throw new Error('当前账号没有编辑权限')
+    editContent.value = result.content
+  } catch (error) {
+    if (version !== editRequest || removeUnavailablePost(error)) return
+    editLoadFailed.value = true
+    editError.value = error instanceof Error ? error.message : '正文加载失败，请重试'
+  } finally {
+    if (version === editRequest) fetchingEdit.value = false
+  }
 }
 
 function closeEdit() {
-  if (!editing.value) editOpen.value = false
+  if (editing.value) return
+  editRequest++
+  fetchingEdit.value = false
+  editOpen.value = false
+}
+
+function toggleComments() {
+  commentsMounted.value = true
+  commentsOpen.value = !commentsOpen.value
+}
+
+function clearRemovedPreview(id: string) {
+  if (topComment.value?.id === id) emit('updated', props.post.id, { topComment: null })
 }
 
 function openDelete() {
@@ -68,15 +120,18 @@ function removeUnavailablePost(error: unknown) {
 }
 
 async function saveEdit(content: string) {
-  if (!props.post.canEdit || editing.value) return
+  if (!props.post.canEdit || editing.value || fetchingEdit.value || editLoadFailed.value) return
   editing.value = true
   editError.value = ''
   try {
-    const { id, content: savedContent, updateTime, authorNickname, authorAvatar, canEdit, canDelete } =
-      await updateCommunityPost(props.post.id, content)
+    const { id, content: savedContent, summary, updateTime, authorNickname, authorAvatar, canEdit, canDelete } =
+      await updateCommunityPost(props.post.id, { content })
     editOpen.value = false
     // 编辑响应仅更新帖子资料，避免覆盖其他互动刚返回的计数。
-    emit('updated', id, { content: savedContent, updateTime, authorNickname, authorAvatar, canEdit, canDelete })
+    emit('updated', id, {
+      summary, updateTime, authorNickname, authorAvatar, canEdit, canDelete,
+      ...(!props.detailTo && { content: savedContent }),
+    })
     message.success('修改已保存')
   } catch (error) {
     if (!removeUnavailablePost(error)) {
@@ -130,7 +185,7 @@ async function toggleLike() {
       :to="detailTo"
       :target="detailTo ? '_blank' : undefined"
       :rel="detailTo ? 'noopener' : undefined"
-      :aria-label="detailTo ? `在新标签页打开${authorName}于${publishedAt}发布的动态` : undefined"
+      :aria-label="detailTo ? `在新标签页打开${post.title || authorName + '发布的动态'}` : undefined"
       class="post-body"
     >
       <header class="post-header">
@@ -139,12 +194,20 @@ async function toggleLike() {
         </a-avatar>
         <div class="author-meta">
           <h2 class="post-author">{{ authorName }}</h2>
-          <time :datetime="post.createTime">{{ publishedAt }}</time>
+          <CommunityTime :value="post.createTime" />
         </div>
       </header>
 
-      <p class="post-content" :class="{ 'post-preview': detailTo }">{{ post.content }}</p>
+      <h2 v-if="isArticle" class="article-title">{{ post.title }}</h2>
+      <p v-if="detailTo" class="post-content post-preview">{{ post.summary }}</p>
+      <MarkdownContent v-else-if="isArticle" class="post-content post-markdown" :source="body" />
+      <p v-else class="post-content">{{ body }}</p>
     </component>
+
+    <p v-if="detailTo && !commentsOpen && topComment" class="top-comment" :title="previewText">
+      <CommentOutlined aria-hidden="true" />
+      <span>{{ previewText }}</span>
+    </p>
 
     <footer class="post-interactions">
       <button
@@ -159,11 +222,18 @@ async function toggleLike() {
         <LikeOutlined v-else aria-hidden="true" />
         <span>点赞 {{ post.likeCount }}</span>
       </button>
-      <RouterLink v-if="detailTo" :to="detailTo" target="_blank" rel="noopener" class="post-stat post-action">
+      <button
+        v-if="detailTo"
+        type="button"
+        class="post-stat post-action"
+        :aria-expanded="commentsOpen"
+        :aria-controls="commentsId + '-panel'"
+        @click="toggleComments"
+      >
         <CommentOutlined aria-hidden="true" />
-        <span>评论 {{ post.commentCount }}</span>
-      </RouterLink>
-      <a v-else href="#community-comments" class="post-stat post-action">
+        <span>{{ commentsOpen ? '收起评论' : '评论 ' + post.commentCount }}</span>
+      </button>
+      <a v-else :href="'#' + commentsId" class="post-stat post-action">
         <CommentOutlined aria-hidden="true" />
         <span>评论 {{ post.commentCount }}</span>
       </a>
@@ -172,6 +242,19 @@ async function toggleLike() {
         <span>阅览 {{ post.viewCount }}</span>
       </span>
     </footer>
+
+    <div v-if="detailTo" v-show="commentsOpen" :id="commentsId + '-panel'" class="inline-comments">
+      <PostComments
+        v-if="commentsMounted"
+        :post-id="post.id"
+        :comment-count="post.commentCount"
+        :page-size="5"
+        :open="commentsOpen"
+        @updated="(id, changes) => emit('updated', id, changes)"
+        @comment-removed="clearRemovedPreview"
+        @unavailable="id => emit('removed', id)"
+      />
+    </div>
 
     <a-dropdown v-if="canManage" :trigger="['click']" placement="bottomRight">
       <button type="button" class="post-menu" aria-haspopup="menu" :aria-label="`${authorName}的动态操作`">
@@ -199,10 +282,17 @@ async function toggleLike() {
       :mask-closable="!editing"
       @cancel="closeEdit"
     >
+      <a-skeleton v-if="fetchingEdit" active :paragraph="{ rows: 2 }" aria-label="正在加载正文" />
+      <div v-else-if="editLoadFailed" class="edit-load-state">
+        <p role="alert">{{ editError }}</p>
+        <a-button class="community-button" @click="openEdit">重试</a-button>
+      </div>
       <PostForm
+        v-else
         v-model="editContent"
         :input-id="`edit-post-${post.id}`"
         label="正文"
+        hide-count
         submit-label="保存修改"
         :busy="editing"
         :error="editError"
@@ -330,6 +420,45 @@ a.post-body:hover {
   white-space: pre-wrap;
 }
 
+.article-title {
+  margin-top: 16px;
+  color: var(--color-text-primary);
+  font-size: clamp(19px, 3vw, 24px);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.article-title + .post-content {
+  margin-top: 8px;
+}
+
+.post-content.post-markdown {
+  white-space: normal;
+}
+
+.top-comment {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0 var(--post-padding) 12px;
+  padding: 6px 10px;
+  border-inline-start: 2px solid var(--color-border);
+  background: var(--color-bg-gray);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.top-comment > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-comments { padding: 0 var(--post-padding) var(--post-padding); }
+.edit-load-state { display: grid; gap: 8px; justify-items: start; }
+
 .post-preview {
   display: -webkit-box;
   overflow: hidden;
@@ -367,7 +496,8 @@ a.post-body:hover {
 }
 
 .post-action:hover,
-.post-action[aria-pressed='true'] {
+.post-action[aria-pressed='true'],
+.post-action[aria-expanded='true'] {
   background: var(--color-accent-soft);
   color: var(--color-primary);
   text-decoration: none;

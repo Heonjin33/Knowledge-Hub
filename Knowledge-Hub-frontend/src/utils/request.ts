@@ -1,6 +1,12 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig, type AxiosResponse, type AxiosError } from 'axios'
 import type { ApiResponse } from '@/types'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    preserveOnAuthError?: boolean
+  }
+}
+
 const API_BASE_URL = '/api'
 
 class ApiError extends Error {
@@ -41,7 +47,7 @@ apiClient.interceptors.response.use(
     if (error.response) {
       const { code, message } = error.response.data || {}
       
-      if (code === 40100) {
+      if (code === 40100 && !error.config?.preserveOnAuthError) {
         window.location.href = '/login'
         return Promise.reject(new Error('请先登录'))
       }

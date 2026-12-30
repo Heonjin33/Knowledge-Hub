@@ -1,20 +1,29 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { DeleteOutlined } from '@ant-design/icons-vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { DeleteOutlined, LikeFilled, LikeOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
-import dayjs from 'dayjs'
-import { createCommunityComment, deleteCommunityComment, listCommunityComments } from '@/api'
-import type { CommunityCommentVO } from '@/types'
+import { createCommunityComment, deleteCommunityComment, listCommunityComments, setCommunityCommentLiked } from '@/api'
+import type { CommunityCommentSort, CommunityCommentVO, CommunityPostUpdate } from '@/types'
 import { ApiError } from '@/utils/request'
+import CommunityTime from './CommunityTime.vue'
 import PostForm from './PostForm.vue'
 
-const PAGE_SIZE = 10
-const props = defineProps<{ postId: string; commentCount: string }>()
+const props = withDefaults(defineProps<{
+  postId: string
+  commentCount: string
+  pageSize?: number
+  open?: boolean
+}>(), { pageSize: 10, open: true })
 const emit = defineEmits<{
-  countChanged: [postId: string, count: string]
+  updated: [postId: string, changes: CommunityPostUpdate]
+  commentRemoved: [commentId: string]
   unavailable: [postId: string]
 }>()
 
+const sorts: { value: CommunityCommentSort; label: string }[] = [
+  { value: 'latest', label: '最新' }, { value: 'hot', label: '最热' },
+]
+const sort = ref<CommunityCommentSort>('latest')
 const comments = ref<CommunityCommentVO[]>([])
 const pageNum = ref(1)
 const total = ref(0)
@@ -26,6 +35,7 @@ const submitError = ref('')
 const deleteTarget = ref<CommunityCommentVO | null>(null)
 const deleting = ref(false)
 const deleteError = ref('')
+const liking = ref(new Set<string>())
 let active = true
 let requestVersion = 0
 
@@ -39,12 +49,17 @@ function postUnavailable(error: unknown) {
   return true
 }
 
-async function loadComments(requestedPage = pageNum.value) {
+async function loadComments(requestedPage = pageNum.value, keepRows = false) {
   const version = ++requestVersion
+  const requestedSort = sort.value
+  pageNum.value = requestedPage
+  if (!keepRows) comments.value = []
   loading.value = true
   loadError.value = ''
   try {
-    const page = await listCommunityComments(props.postId, { pageNum: requestedPage, pageSize: PAGE_SIZE })
+    const page = await listCommunityComments(props.postId, {
+      pageNum: requestedPage, pageSize: props.pageSize, sort: requestedSort,
+    })
     if (version !== requestVersion) return
     const lastPage = Math.max(1, Number(page.pages))
     if (requestedPage > lastPage) {
@@ -52,15 +67,24 @@ async function loadComments(requestedPage = pageNum.value) {
       return
     }
     comments.value = page.records
-    pageNum.value = requestedPage
     total.value = Number(page.total)
-    emit('countChanged', props.postId, page.total)
+    emit('updated', props.postId, { commentCount: page.total, topComment: page.topComment })
   } catch (error) {
     if (version !== requestVersion || postUnavailable(error)) return
     loadError.value = error instanceof Error ? error.message : '评论加载失败，请重试'
   } finally {
     if (version === requestVersion) loading.value = false
   }
+}
+
+function changeSort(next: CommunityCommentSort) {
+  if (next === sort.value) return
+  sort.value = next
+  void loadComments(1)
+}
+
+function changePage(page: number) {
+  void loadComments(page)
 }
 
 async function publishComment(content: string) {
@@ -71,14 +95,35 @@ async function publishComment(content: string) {
     const result = await createCommunityComment(props.postId, content)
     if (!active) return
     draft.value = ''
-    emit('countChanged', props.postId, result.commentCount)
-    // 新评论排在第一页，重新读取分页可同步其他用户刚发布的评论。
+    emit('updated', props.postId, { commentCount: result.commentCount })
     void loadComments(1)
   } catch (error) {
     if (!active || postUnavailable(error)) return
     submitError.value = error instanceof Error ? error.message : '评论发布失败，请重试'
   } finally {
     submitting.value = false
+  }
+}
+
+async function toggleLike(comment: CommunityCommentVO) {
+  if (liking.value.has(comment.id)) return
+  liking.value.add(comment.id)
+  try {
+    const result = await setCommunityCommentLiked(props.postId, comment.id, !comment.likedByMe)
+    if (!active) return
+    comments.value = comments.value.map(row => row.id === comment.id ? { ...row, ...result } : row)
+    void loadComments(pageNum.value, true)
+  } catch (error) {
+    if (!active) return
+    if (error instanceof ApiError && error.code === 40400) {
+      emit('commentRemoved', comment.id)
+      message.info('评论已删除或不可用')
+      void loadComments(pageNum.value, true)
+    } else {
+      message.error(error instanceof Error ? error.message : '评论点赞失败，请重试')
+    }
+  } finally {
+    liking.value.delete(comment.id)
   }
 }
 
@@ -101,12 +146,15 @@ async function confirmDelete() {
     const result = await deleteCommunityComment(props.postId, comment.id)
     if (!active) return
     deleteTarget.value = null
-    emit('countChanged', props.postId, result.commentCount)
-    void loadComments()
+    comments.value = comments.value.filter(row => row.id !== comment.id)
+    emit('commentRemoved', comment.id)
+    emit('updated', props.postId, { commentCount: result.commentCount })
+    void loadComments(pageNum.value, true)
   } catch (error) {
     if (!active) return
     if (error instanceof ApiError && error.code === 40400) {
       deleteTarget.value = null
+      emit('commentRemoved', comment.id)
       message.info('评论已删除或不可用')
       void loadComments()
     } else {
@@ -117,7 +165,12 @@ async function confirmDelete() {
   }
 }
 
-onMounted(() => void loadComments())
+watch(() => props.open, open => {
+  if (open) {
+    sort.value = 'latest'
+    void loadComments(1)
+  }
+}, { immediate: true })
 onBeforeUnmount(() => {
   active = false
   requestVersion++
@@ -125,10 +178,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section id="community-comments" class="comments" aria-labelledby="comments-title">
-    <h2 id="comments-title" class="comments-heading">
-      评论 <span>{{ commentCount }}</span>
-    </h2>
+  <section :id="`community-comments-${postId}`" class="comments" :aria-labelledby="`comments-title-${postId}`">
+    <header class="comments-header">
+      <h2 :id="`comments-title-${postId}`" class="comments-heading">{{ commentCount }}条评论</h2>
+      <div class="comment-sorts" role="group" aria-label="评论排序">
+        <button
+          v-for="item in sorts"
+          :key="item.value"
+          type="button"
+          :aria-pressed="sort === item.value"
+          @click="changeSort(item.value)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+    </header>
 
     <PostForm
       v-model="draft"
@@ -144,15 +208,15 @@ onBeforeUnmount(() => {
     />
 
     <div class="comment-feed" :aria-busy="loading">
-      <div v-if="loading" role="status" aria-label="正在加载评论">
+      <div v-if="loading && comments.length === 0" role="status" aria-label="正在加载评论">
         <a-skeleton avatar active :paragraph="{ rows: 1 }" />
       </div>
-      <div v-else-if="loadError" class="comment-state">
+      <div v-if="loadError" class="comment-state">
         <p role="alert">{{ loadError }}</p>
         <a-button class="community-button" @click="loadComments()">重试</a-button>
       </div>
-      <p v-else-if="comments.length === 0" class="comment-state">暂无评论</p>
-      <template v-else>
+      <p v-if="!loading && !loadError && comments.length === 0" class="comment-state">暂无评论</p>
+      <template v-if="comments.length">
         <ul class="comment-list">
           <li v-for="comment in comments" :key="comment.id" class="comment">
             <a-avatar :src="comment.authorAvatar || undefined" :size="36" class="comment-avatar" aria-hidden="true">
@@ -161,9 +225,21 @@ onBeforeUnmount(() => {
             <div class="comment-body">
               <header class="comment-meta">
                 <strong>{{ authorName(comment) }}</strong>
-                <time :datetime="comment.createTime">{{ dayjs(comment.createTime).format('YYYY-MM-DD HH:mm') }}</time>
+                <CommunityTime :value="comment.createTime" />
               </header>
               <p class="comment-text">{{ comment.content }}</p>
+              <button
+                type="button"
+                class="comment-like"
+                :aria-pressed="comment.likedByMe"
+                :aria-label="(comment.likedByMe ? '取消点赞评论' : '点赞评论') + ' ' + comment.likeCount"
+                :disabled="liking.has(comment.id)"
+                @click="toggleLike(comment)"
+              >
+                <LikeFilled v-if="comment.likedByMe" aria-hidden="true" />
+                <LikeOutlined v-else aria-hidden="true" />
+                <span>{{ comment.likeCount }}</span>
+              </button>
             </div>
             <a-button
               v-if="comment.canDelete"
@@ -178,15 +254,15 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <a-pagination
-          v-if="total > PAGE_SIZE"
+          v-if="total > pageSize"
           class="community-pagination"
           :current="pageNum"
-          :page-size="PAGE_SIZE"
+          :page-size="pageSize"
           :total="total"
           :show-size-changer="false"
           :show-less-items="true"
           responsive
-          @change="loadComments"
+          @change="changePage"
         />
       </template>
     </div>
@@ -223,14 +299,56 @@ onBeforeUnmount(() => {
   scroll-margin-top: calc(var(--header-height) + 12px);
 }
 
-.comments-heading {
+.comments-header {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.comments-heading {
   font-size: 17px;
 }
 
-.comments-heading span,
+.comment-sorts {
+  display: flex;
+  gap: 4px;
+}
+
+.comment-sorts button,
+.comment-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.comment-sorts button[aria-pressed='true'],
+.comment-like[aria-pressed='true'],
+.comment-sorts button:hover,
+.comment-like:hover {
+  color: var(--color-primary);
+  background: var(--color-accent-soft);
+}
+
+.comment-like:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.comment-like {
+  margin-top: 4px;
+}
+
 .comment-meta time {
   color: var(--color-text-light);
   font-size: 13px;

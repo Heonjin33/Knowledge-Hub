@@ -11,6 +11,8 @@ const props = withDefaults(defineProps<{
   busy: boolean
   error: string
   maxLength?: number
+  hideLabel?: boolean
+  hideCount?: boolean
 }>(), { maxLength: 1000 })
 const content = defineModel<string>({ required: true })
 const emit = defineEmits<{ submit: [content: string] }>()
@@ -25,6 +27,14 @@ const length = computed(() => {
   return end - start
 })
 const tooLong = computed(() => length.value > props.maxLength)
+const errorMessage = computed(() => {
+  if (!tooLong.value) return props.error
+  return props.hideCount ? '正文过长，请缩短后再提交' : `正文最多 ${props.maxLength} 字`
+})
+const descriptionIds = computed(() => [
+  !props.hideCount && `${props.inputId}-count`,
+  errorMessage.value && `${props.inputId}-error`,
+].filter(Boolean).join(' ') || undefined)
 const canSubmit = computed(() => length.value > 0 && !tooLong.value && !props.busy)
 
 function submit() {
@@ -34,24 +44,25 @@ function submit() {
 
 <template>
   <form class="post-form" @submit.prevent="submit">
-    <label :for="inputId" class="post-label">{{ label }}</label>
+    <label v-if="!hideLabel" :for="inputId" class="post-label">{{ label }}</label>
     <a-textarea
       :id="inputId"
       v-model:value="content"
       :placeholder="placeholder"
       :auto-size="{ minRows: 3, maxRows: 10 }"
       :readonly="busy"
-      :status="tooLong || error ? 'error' : undefined"
-      :aria-invalid="Boolean(tooLong || error)"
-      :aria-describedby="`${inputId}-count${tooLong || error ? ` ${inputId}-error` : ''}`"
+      :status="errorMessage ? 'error' : undefined"
+      :aria-label="hideLabel ? label : undefined"
+      :aria-invalid="Boolean(errorMessage)"
+      :aria-describedby="descriptionIds"
     />
 
-    <p v-if="tooLong || error" :id="`${inputId}-error`" class="form-error" role="alert">
-      {{ tooLong ? `正文最多 ${maxLength} 字` : error }}
+    <p v-if="errorMessage" :id="`${inputId}-error`" class="form-error" role="alert">
+      {{ errorMessage }}
     </p>
 
     <div class="form-footer">
-      <span :id="`${inputId}-count`" class="character-count" :class="{ 'form-error': tooLong }">
+      <span v-if="!hideCount" :id="`${inputId}-count`" class="character-count" :class="{ 'form-error': tooLong }">
         {{ length }} / {{ maxLength }}
       </span>
       <div class="form-actions">
@@ -90,8 +101,8 @@ function submit() {
   gap: 8px;
 }
 
-.form-footer {
-  justify-content: space-between;
+.form-actions {
+  margin-inline-start: auto;
 }
 
 .character-count {
