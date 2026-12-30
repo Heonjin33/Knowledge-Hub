@@ -203,7 +203,9 @@ async function toggleLike() {
       </header>
 
       <h2 v-if="isArticle && detailTo" class="article-title">{{ post.title }}</h2>
-      <p v-if="detailTo" class="post-content post-preview">{{ post.summary }}</p>
+      <p v-if="detailTo" class="post-content" :class="{ 'post-preview': !isArticle }">
+        {{ post.summary }}<strong v-if="isArticle" class="read-full">...阅读全文</strong>
+      </p>
       <MarkdownContent v-else-if="isArticleDetail" class="post-content post-markdown" :html="articleHtml ?? ''" />
       <p v-else class="post-content">{{ body }}</p>
     </component>
@@ -500,6 +502,12 @@ a.post-body:hover {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 7;
+}
+
+.read-full {
+  color: var(--color-primary);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .post-interactions {
