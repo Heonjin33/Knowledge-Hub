@@ -28,6 +28,10 @@
     </scm>
     <properties>
         <java.version>21</java.version>
+        <langchain4j.version>1.26.0</langchain4j.version>
+        <langchain4j-community.version>1.25.0-beta35</langchain4j-community.version>
+        <!-- 与 LangChain4j 社区 Redis 模块声明的 Jedis 版本对齐。 -->
+        <jedis.version>7.5.3</jedis.version>
     </properties>
 
     <dependencyManagement>
@@ -35,7 +39,14 @@
             <dependency>
                 <groupId>dev.langchain4j</groupId>
                 <artifactId>langchain4j-bom</artifactId>
-                <version>1.1.0</version>
+                <version>${langchain4j.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>dev.langchain4j</groupId>
+                <artifactId>langchain4j-community-bom</artifactId>
+                <version>${langchain4j-community.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -144,42 +155,35 @@
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j</artifactId>
-            <version>1.1.0</version>
         </dependency>
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-open-ai-spring-boot-starter</artifactId>
-            <version>1.1.0-beta7</version>
         </dependency>
         <!--用于流式输出 Langchain4j + Reactor-->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-reactor</artifactId>
-            <version>1.1.0-beta7</version>
         </dependency>
         <!--用redis做对话历史的存储-->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-community-redis-spring-boot-starter</artifactId>
-            <version>1.1.0-beta7</version>
         </dependency>
         <!-- Qdrant 向量数据库 -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-qdrant</artifactId>
-            <version>1.1.0-beta7</version>
         </dependency>
         <!-- 文档切割 -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-document-parser-apache-poi</artifactId>
-            <version>1.1.0-beta7</version>
         </dependency>
         <!-- LangChain4j HTTP 客户端依赖，避免 Reactor Netty 类加载警告 -->
         <dependency>
             <groupId>io.projectreactor.netty</groupId>
             <artifactId>reactor-netty-http</artifactId>
-            <version>1.2.0</version>
         </dependency>
     </dependencies>
 
