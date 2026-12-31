@@ -282,7 +282,7 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
          * 召回测试只需要查看 Qdrant 的 score 和 payload，因此直接调用 Qdrant HTTP 搜索接口更稳。
          */
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("vector", queryEmbedding.vectorAsList());
+        body.put("query", queryEmbedding.vectorAsList());
         body.put("limit", maxResults);
         body.put("score_threshold", minScore);
         body.put("with_payload", true);
@@ -290,7 +290,7 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
 
         Map<?, ?> response = RestClient.create()
                 .post()
-                .uri(qdrantSearchUrl())
+                .uri(qdrantQueryUrl())
                 .body(body)
                 .retrieve()
                 .body(Map.class);
@@ -357,17 +357,14 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     }
 
     /**
-     * 构建 Qdrant HTTP 搜索接口地址。
+     * 构建 Qdrant HTTP Query API 地址。
      */
-    private String qdrantSearchUrl() {
+    private String qdrantQueryUrl() {
         RagConfig.QdrantProperties qdrant = ragConfig.getQdrant();
         String host = qdrant.getHost();
-        if (host.startsWith("http://") || host.startsWith("https://")) {
-            return host + ":" + qdrant.getRestPort()
-                    + "/collections/" + qdrant.getCollectionName() + "/points/search";
-        }
-        return "http://" + host + ":" + qdrant.getRestPort()
-                + "/collections/" + qdrant.getCollectionName() + "/points/search";
+        String baseUrl = host.startsWith("http://") || host.startsWith("https://") ? host : "http://" + host;
+        return baseUrl + ":" + qdrant.getRestPort()
+                + "/collections/" + qdrant.getCollectionName() + "/points/query";
     }
 
     /**
@@ -375,7 +372,8 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
      */
     @SuppressWarnings("unchecked")
     private List<RagSearchMatchVO> toSearchMatchVOList(Map<?, ?> response) {
-        if (response == null || !(response.get("result") instanceof List<?> results)) {
+        if (response == null || !(response.get("result") instanceof Map<?, ?> result)
+                || !(result.get("points") instanceof List<?> results)) {
             return List.of();
         }
 
