@@ -15,8 +15,10 @@ const route = useRoute()
 const router = useRouter()
 const backTo = computed(() => ({ name: 'Community', query: route.query }))
 const heading = ref<HTMLElement>()
+const reader = ref<HTMLElement>()
 const post = ref<CommunityPostDetailVO | null>(null)
 const postRegion = ref<HTMLElement>()
+const assistantOpen = ref(false)
 const articleSource = computed(() => post.value?.contentFormat === 'MARKDOWN' ? post.value.content : null)
 const article = computed(() => articleSource.value === null ? null : renderCommunityMarkdown(articleSource.value))
 const loading = ref(true)
@@ -27,6 +29,7 @@ let requestVersion = 0
 async function loadPost() {
   const version = ++requestVersion
   const postId = String(route.params.postId)
+  assistantOpen.value = false
   post.value = null
   loading.value = true
   loadError.value = ''
@@ -59,6 +62,7 @@ function updatePost(id: string, changes: CommunityPostUpdate) {
 function showUnavailable(id: string) {
   if (post.value?.id !== id) return
   requestVersion++
+  assistantOpen.value = false
   post.value = null
   unavailable.value = true
   loadError.value = '帖子已删除或不存在'
@@ -89,6 +93,27 @@ async function recordView(id: string, version: number) {
 }
 
 watch(() => route.params.postId, () => void loadPost(), { immediate: true })
+watch(assistantOpen, async open => {
+  const pane = reader.value
+  const currentPost = post.value?.id
+  if (!pane || !currentPost) return
+
+  const readingTop = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0
+  const blocks = pane.querySelectorAll<HTMLElement>('.page-title, .post-card .article-title, .post-markdown > *, .detail-comments')
+  const anchor = Array.from(blocks).find(block => block.getBoundingClientRect().bottom > readingTop)
+  const offset = anchor ? anchor.getBoundingClientRect().top - readingTop : 0
+  const scrollTop = open ? window.scrollY : pane.scrollTop
+
+  await nextTick()
+  if (post.value?.id !== currentPost || assistantOpen.value !== open) return
+
+  // Preserve the visible block across the width change and the switch of scroll containers.
+  if (open) window.scrollTo(0, 0)
+  const currentScroll = open ? pane.scrollTop : window.scrollY
+  const target = anchor?.isConnected ? currentScroll + anchor.getBoundingClientRect().top - readingTop - offset : scrollTop
+  if (open) pane.scrollTop = target
+  else window.scrollTo(0, target)
+})
 onBeforeUnmount(() => { requestVersion++ })
 onMounted(() => {
   window.scrollTo(0, 0)
@@ -101,57 +126,84 @@ function returnToFeed() {
 </script>
 
 <template>
-  <div class="community-detail" :class="{ 'community-detail--with-outline': article?.headings.length }">
-    <header class="detail-header">
-      <h1 ref="heading" class="page-title" tabindex="-1">动态详情</h1>
-      <ArticleAssistant
-        v-if="post && article"
-        :key="post.id"
-        :post-id="post.id"
-        :title="post.title ?? undefined"
-        :region="postRegion"
-      />
-    </header>
-
-    <div v-if="loading" class="detail-state" role="status" aria-label="正在加载动态">
-      <a-skeleton avatar active :paragraph="{ rows: 3 }" />
-    </div>
-    <div v-else-if="loadError" class="detail-state detail-error">
-      <p role="alert">{{ loadError }}</p>
-      <a-button v-if="!unavailable" class="community-button" @click="loadPost">重试</a-button>
-    </div>
-    <template v-else-if="post">
-      <div ref="postRegion" class="detail-post">
-        <PostCard
-          :key="`post-${post.id}`"
-          :post="post"
-          :article-html="article?.html"
-          @updated="updatePost"
-          @removed="returnToFeed"
-        />
-        <ArticleOutline
-          v-if="article?.headings.length && postRegion"
-          :key="`outline-${post.id}`"
-          :headings="article.headings"
-          :region="postRegion"
-        />
+  <div class="detail-layout" :class="{ 'detail-layout--assistant-open': assistantOpen }">
+    <section ref="reader" class="detail-reader" aria-labelledby="community-detail-title" :tabindex="assistantOpen ? 0 : undefined">
+      <div class="community-detail" :class="{ 'community-detail--with-outline': article?.headings.length }">
+        <h1 id="community-detail-title" ref="heading" class="page-title" tabindex="-1">动态详情</h1>
+        <div v-if="loading" class="detail-state" role="status" aria-label="正在加载动态">
+          <a-skeleton avatar active :paragraph="{ rows: 3 }" />
+        </div>
+        <div v-else-if="loadError" class="detail-state detail-error">
+          <p role="alert">{{ loadError }}</p>
+          <a-button v-if="!unavailable" class="community-button" @click="loadPost">重试</a-button>
+        </div>
+        <template v-else-if="post">
+          <div ref="postRegion" class="detail-post">
+            <PostCard
+              :key="`post-${post.id}`"
+              :post="post"
+              :article-html="article?.html"
+              @updated="updatePost"
+              @removed="returnToFeed"
+            />
+            <ArticleOutline
+              v-if="article?.headings.length && postRegion"
+              :key="`outline-${post.id}`"
+              :headings="article.headings"
+              :region="postRegion"
+              :scroll-container="assistantOpen ? reader : undefined"
+            />
+          </div>
+          <PostComments
+            :key="`comments-${post.id}`"
+            class="detail-comments"
+            :post-id="post.id"
+            :comment-count="post.commentCount"
+            @updated="updatePost"
+            @unavailable="showUnavailable"
+          />
+        </template>
       </div>
-      <PostComments
-        :key="`comments-${post.id}`"
-        class="detail-comments"
-        :post-id="post.id"
-        :comment-count="post.commentCount"
-        @updated="updatePost"
-        @unavailable="showUnavailable"
-      />
-    </template>
+    </section>
+    <ArticleAssistant
+      v-if="post && article"
+      :key="post.id"
+      v-model:open="assistantOpen"
+      :post-id="post.id"
+      :title="post.title ?? undefined"
+      :region="postRegion"
+      :scroll-container="assistantOpen ? reader : undefined"
+    />
   </div>
 </template>
 
 <style scoped>
+.detail-layout--assistant-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 25vw, 460px);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.detail-reader {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.detail-layout--assistant-open > .detail-reader {
+  --article-heading-offset: 18px;
+  --article-outline-height: calc(100dvh - var(--header-height) - 36px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 32px var(--page-gutter);
+}
+
 .community-detail {
   display: grid;
   min-width: 0;
+  max-width: 1408px;
+  margin-inline: auto;
   gap: 16px;
 }
 
@@ -160,28 +212,13 @@ function returnToFeed() {
   column-gap: clamp(16px, 2vw, 24px);
 }
 
-.detail-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.detail-header .page-title {
+.community-detail > .page-title {
   margin: 0;
 }
 
-.community-detail--with-outline > .detail-header,
+.community-detail--with-outline > .page-title,
 .community-detail--with-outline > .detail-post {
   grid-column: 1 / -1;
-}
-
-.community-detail--with-outline > .detail-header {
-  grid-template-columns: subgrid;
-}
-
-.community-detail--with-outline > .detail-header :deep(.article-assistant-entry) {
-  justify-self: center;
 }
 
 .community-detail--with-outline > .detail-post {
@@ -195,17 +232,29 @@ function returnToFeed() {
   grid-column: 1;
 }
 
-@media (max-width: 760px) {
+@container (max-width: 712px) {
   .community-detail--with-outline {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .community-detail--with-outline > .detail-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
   .detail-post > .article-outline {
     grid-row: 1;
+  }
+
+  .detail-layout--assistant-open .detail-post > .article-outline {
+    position: static;
+    max-height: 11rem;
+  }
+}
+
+@media (max-width: 840px) {
+  .detail-layout--assistant-open {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 44fr) minmax(0, 56fr);
+  }
+
+  .detail-layout--assistant-open > .detail-reader {
+    padding-block: 20px;
   }
 }
 

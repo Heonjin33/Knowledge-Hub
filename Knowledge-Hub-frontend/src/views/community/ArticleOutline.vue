@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MarkdownHeading } from './communityMarkdown'
 
-const props = defineProps<{ headings: MarkdownHeading[]; region: HTMLElement }>()
+const props = defineProps<{ headings: MarkdownHeading[]; region: HTMLElement; scrollContainer?: HTMLElement }>()
 const list = ref<HTMLUListElement>()
 const activeId = ref(props.headings[0]?.id)
 const firstLevel = computed(() => Math.min(...props.headings.map(heading => heading.level)))
@@ -15,20 +15,22 @@ function updateActiveSection() {
   pendingFrame = 0
   const first = sections[0]
   if (!first) return
-  const readingLine = Number.parseFloat(getComputedStyle(first).scrollMarginTop) + 2
-  const page = document.scrollingElement
+  const bounds = props.scrollContainer?.getBoundingClientRect()
+  const readingLine = (bounds?.top ?? 0) + Number.parseFloat(getComputedStyle(first).scrollMarginTop) + 2
+  const readingBottom = bounds?.bottom ?? window.innerHeight
+  const page = props.scrollContainer ?? document.scrollingElement
   const atEnd = page && page.scrollHeight - page.clientHeight - page.scrollTop <= 2
 
   // 页底空间不足时，浏览器可能无法把点击的标题滚到导航栏下方。
   if (clickedSection && atEnd) {
     const top = clickedSection.getBoundingClientRect().top
-    if (top >= readingLine - 3 && top < window.innerHeight) return
+    if (top >= readingLine - 3 && top < readingBottom) return
   }
   clickedSection = undefined
 
   if (atEnd && page.scrollTop > 0) {
     const last = sections[sections.length - 1]
-    if (last.getBoundingClientRect().top < window.innerHeight) {
+    if (last.getBoundingClientRect().top < readingBottom) {
       activeId.value = last.id
       return
     }
@@ -85,6 +87,12 @@ watch(activeId, () => {
   else if (item.bottom > bounds.bottom) menu.scrollTop += item.bottom - bounds.bottom
 }, { flush: 'post' })
 
+watch(() => props.scrollContainer, (container, previous) => {
+  previous?.removeEventListener('scroll', scheduleUpdate)
+  container?.addEventListener('scroll', scheduleUpdate, { passive: true })
+  scheduleUpdate()
+}, { flush: 'post' })
+
 onMounted(() => {
   const content = props.region.querySelector('.article-markdown')
   if (!content) return
@@ -94,6 +102,7 @@ onMounted(() => {
   if (target) revealSection(target)
 
   window.addEventListener('scroll', scheduleUpdate, { passive: true })
+  props.scrollContainer?.addEventListener('scroll', scheduleUpdate, { passive: true })
   window.addEventListener('resize', scheduleUpdate)
   window.addEventListener('hashchange', selectLinkedSection)
   observer = new ResizeObserver(scheduleUpdate)
@@ -103,6 +112,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', scheduleUpdate)
+  props.scrollContainer?.removeEventListener('scroll', scheduleUpdate)
   window.removeEventListener('resize', scheduleUpdate)
   window.removeEventListener('hashchange', selectLinkedSection)
   window.cancelAnimationFrame(pendingFrame)
@@ -129,11 +139,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .article-outline {
   position: sticky;
-  top: calc(var(--header-height) + 18px);
+  top: var(--article-heading-offset, calc(var(--header-height) + 18px));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
-  max-height: calc(100dvh - var(--header-height) - 36px);
+  max-height: var(--article-outline-height, calc(100dvh - var(--header-height) - 36px));
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-lg);
   background: var(--color-bg-white);

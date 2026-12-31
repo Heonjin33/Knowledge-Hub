@@ -127,6 +127,10 @@ async function handleLogout() {
   background: var(--color-bg-white);
 }
 
+:global(html:has(.detail-layout--assistant-open)) {
+  scrollbar-gutter: auto;
+}
+
 .header-content {
   display: flex;
   align-items: center;
@@ -227,6 +231,17 @@ async function handleLogout() {
   flex: 1;
   min-width: 0;
   padding-block: 32px;
+}
+
+.main-layout:has(.detail-layout--assistant-open) > .workspace {
+  flex: none;
+  max-width: none;
+  height: calc(100dvh - var(--header-height));
+  padding: 0;
+}
+
+.main-layout:has(.detail-layout--assistant-open) > .site-footer {
+  display: none;
 }
 
 .site-footer {

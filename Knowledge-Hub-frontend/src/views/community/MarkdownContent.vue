@@ -23,7 +23,7 @@ defineProps<{ html: string }>()
   margin-block: 1.4em 0.55em;
   font-weight: 650;
   line-height: 1.35;
-  scroll-margin-top: calc(var(--header-height) + 18px);
+  scroll-margin-top: var(--article-heading-offset, calc(var(--header-height) + 18px));
 }
 
 .article-markdown :deep(h1) { font-size: 1.6em; }
