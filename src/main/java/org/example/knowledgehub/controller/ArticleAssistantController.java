@@ -12,7 +12,7 @@ import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.model.entity.User;
 import org.example.knowledgehub.service.UserService;
-import org.example.knowledgehub.service.impl.ArticleAssistantService;
+import org.example.knowledgehub.ai.application.article.ArticleAssistantService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;

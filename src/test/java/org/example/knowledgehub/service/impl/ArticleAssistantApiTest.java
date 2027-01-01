@@ -8,8 +8,15 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.PartialResponse;
+import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
-import org.example.knowledgehub.ai.article.ArticleAssistantMemory;
+import dev.langchain4j.model.chat.response.StreamingHandle;
+import org.example.knowledgehub.ai.application.article.ArticleAssistantMemory;
+import org.example.knowledgehub.ai.application.article.ArticleAssistantService;
+import org.example.knowledgehub.ai.harness.AiHarness;
+import org.example.knowledgehub.ai.harness.adapter.langchain4j.LangChain4jExecutor;
+import org.example.knowledgehub.ai.harness.capability.rag.RagCapability;
 import org.example.knowledgehub.controller.ArticleAssistantController;
 import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
@@ -196,14 +203,16 @@ class ArticleAssistantApiTest {
         respond(true);
         assertThat(readStream(question("失败的问题", FIRST_ID, null))).contains("event:error");
 
-        // 模拟已经输出半句话但仍未完成的流，并取消订阅。
+        // 模拟带取消句柄的未完成回复，确认订阅取消能通知模型。
+        var handle = mock(StreamingHandle.class);
         doAnswer(invocation -> {
             StreamingChatResponseHandler handler = invocation.getArgument(1);
-            handler.onPartialResponse("半截回答");
+            handler.onPartialResponse(new PartialResponse("半截回答"), new PartialResponseContext(handle));
             return null;
         }).when(model).chat(any(ChatRequest.class), any(StreamingChatResponseHandler.class));
         var cancelled = service.answer(1L, 42L, FIRST_ID, UUID.randomUUID().toString(), "取消的问题", null);
         cancelled.chunks().subscribe().dispose();
+        verify(handle).cancel();
 
         // 同一会话继续提问时，模型只收到系统提示和当前问题。
         respond(false);
@@ -236,7 +245,8 @@ class ArticleAssistantApiTest {
 
     /** 装配：用进程内 Redis 模拟器和流式模型替身组装文章问答接口。 */
     private void createMvc(int contextWindowTokens) {
-        service = new ArticleAssistantService(posts, () -> model, new ArticleAssistantMemory(mockRedis(), json),
+        var harness = new AiHarness(new LangChain4jExecutor(() -> null, () -> model), new RagCapability());
+        service = new ArticleAssistantService(posts, harness, new ArticleAssistantMemory(mockRedis(), json),
                 contextWindowTokens, 8_192);
         mvc = MockMvcBuilders.standaloneSetup(new ArticleAssistantController(users, service)).build();
     }

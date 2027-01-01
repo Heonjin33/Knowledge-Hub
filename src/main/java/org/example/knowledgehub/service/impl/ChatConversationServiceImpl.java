@@ -12,7 +12,7 @@ import org.example.knowledgehub.model.enums.ChatMessageTypeEnum;
 import org.example.knowledgehub.service.ChatConversationService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.example.knowledgehub.ai.AiChatGenerator.AiChatGeneratorFacade;
+import org.example.knowledgehub.ai.application.tutor.TutorAssistant;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.example.knowledgehub.model.entity.User;
@@ -29,18 +29,15 @@ import java.util.List;
 public class ChatConversationServiceImpl extends ServiceImpl<ChatConversationMapper, ChatConversation>
         implements ChatConversationService {
 
-    /**
-     * 调用 AI 聊天服务的唯一入口（所有的AI聊天服务都写到这个门面类中）
-     */
     @Resource
-    private AiChatGeneratorFacade aiChatGeneratorFacade;
+    private TutorAssistant tutorAssistant;
 
     @Resource
     private ChatMessageService chatMessageService;
 
 
     /**
-     * 创建会话
+     * 创建：为当前用户生成标题并保存新的助教会话。
      * @param userMessage 用户初始提示词
      * @param loginUser 当前登录用户
      * @return 返回会话id
@@ -54,7 +51,7 @@ public class ChatConversationServiceImpl extends ServiceImpl<ChatConversationMap
         chatConversation.setInitPrompt(userMessage);
         chatConversation.setUserId(loginUser.getId());
         // 会话名称通过AI模型对用户初始提示词进行概括总结
-        TitleResult titleResult = aiChatGeneratorFacade.getConversationTitle(chatConversation.getInitPrompt());
+        TitleResult titleResult = tutorAssistant.title(chatConversation.getInitPrompt());
         chatConversation.setTitle(titleResult.getTitle());
         // 创建会话使用token数量
         chatConversation.setTokenUsage(titleResult.getTokenUsage());
@@ -67,7 +64,7 @@ public class ChatConversationServiceImpl extends ServiceImpl<ChatConversationMap
     }
 
     /**
-     * 与AI进行对话
+     * 回答：校验助教会话归属并返回本轮流式回答。
      * @param conversationId 会话ID
      * @param userMessage 用户提示词
      * @param loginUser 当前登录用户
@@ -90,8 +87,8 @@ public class ChatConversationServiceImpl extends ServiceImpl<ChatConversationMap
         }
         //添加用户提示词到对话历史中
         chatMessageService.addChatMessage(conversationId, loginUser.getId(), userMessage, ChatMessageTypeEnum.USER.getValue());
-        //调用AI生成回答内容(在门面类的generateChat中将AI的消息保存到数据库中)
-        return aiChatGeneratorFacade.generateChat(userMessage, conversationId, loginUser.getId());
+        // 助教应用完成模型调用并保存回答和本轮引用。
+        return tutorAssistant.answer(userMessage, conversationId, loginUser.getId());
     }
 
     /**

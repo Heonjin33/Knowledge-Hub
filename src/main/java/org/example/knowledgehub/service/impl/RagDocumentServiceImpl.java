@@ -7,19 +7,19 @@ import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
-import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.example.knowledgehub.ai.rag.annotation.ChunkMetadataAnnotator;
-import org.example.knowledgehub.ai.rag.chunking.SemanticChunker;
-import org.example.knowledgehub.ai.rag.model.SemanticChunk;
-import org.example.knowledgehub.ai.rag.model.StructuredDocument;
-import org.example.knowledgehub.ai.rag.parser.AcademicDocumentParser;
+import org.example.knowledgehub.ai.harness.capability.rag.KnowledgeRetriever;
+import org.example.knowledgehub.ai.harness.capability.rag.RagSource;
+import org.example.knowledgehub.ai.knowledge.ingestion.annotation.ChunkMetadataAnnotator;
+import org.example.knowledgehub.ai.knowledge.ingestion.chunking.SemanticChunker;
+import org.example.knowledgehub.ai.knowledge.ingestion.model.SemanticChunk;
+import org.example.knowledgehub.ai.knowledge.ingestion.model.StructuredDocument;
+import org.example.knowledgehub.ai.knowledge.ingestion.parser.AcademicDocumentParser;
 import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
-import org.example.knowledgehub.ai.config.RagConfig;
 import org.example.knowledgehub.mapper.RagDocumentMapper;
 import org.example.knowledgehub.model.dto.rag.RagSearchTestRequest;
 import org.example.knowledgehub.model.entity.RagDocument;
@@ -29,7 +29,6 @@ import org.example.knowledgehub.model.vo.rag.RagSearchMatchVO;
 import org.example.knowledgehub.service.RagDocumentService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -98,7 +97,7 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     private EmbeddingStore<TextSegment> embeddingStore;
 
     @Resource
-    private RagConfig ragConfig;
+    private KnowledgeRetriever knowledgeRetriever;
 
     @Resource
     private AcademicDocumentParser academicDocumentParser;
@@ -258,7 +257,7 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     }
 
     /**
-     * 测试知识库召回效果。
+     * 测试：使用助教共用的知识检索器查询召回候选。
      * <p>
      * 该方法只做向量检索，不调用大模型，方便管理员判断知识库是否能召回正确片段。
      *
@@ -269,33 +268,12 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
     public List<RagSearchMatchVO> searchTest(RagSearchTestRequest request) {
         ThrowUtils.throwIf(request == null || StrUtil.isBlank(request.getQuery()), ErrorCode.PARAMS_ERROR, "请输入测试问题");
 
+        // 保留管理端原有的缺省值、限制范围与响应字段。
         int maxResults = request.getMaxResults() == null ? 5 : Math.max(1, Math.min(request.getMaxResults(), 20));
         double minScore = request.getMinScore() == null ? 0.65 : Math.max(0, Math.min(request.getMinScore(), 1));
-
-        // 先将测试问题向量化，再用同一套 embedding 空间到 Qdrant 中搜索相似片段。
-        Embedding queryEmbedding = embeddingModel.embed(request.getQuery()).content();
-
-        /*
-         * 这里不直接调用 LangChain4j 的 QdrantEmbeddingStore.search。
-         * 当前版本的适配器会要求 Qdrant 返回向量并在本地重新计算 cosine 分数；
-         * 某些 Qdrant 返回结果中 vector 为空时会触发 “0 维向量 vs 1024 维向量” 的异常。
-         * 召回测试只需要查看 Qdrant 的 score 和 payload，因此直接调用 Qdrant HTTP 搜索接口更稳。
-         */
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("query", queryEmbedding.vectorAsList());
-        body.put("limit", maxResults);
-        body.put("score_threshold", minScore);
-        body.put("with_payload", true);
-        body.put("with_vector", false);
-
-        Map<?, ?> response = RestClient.create()
-                .post()
-                .uri(qdrantQueryUrl())
-                .body(body)
-                .retrieve()
-                .body(Map.class);
-
-        return toSearchMatchVOList(response);
+        return knowledgeRetriever.retrieve(request.getQuery(), maxResults, minScore).stream()
+                .map(this::toSearchMatchVO)
+                .toList();
     }
 
     /**
@@ -356,108 +334,15 @@ public class RagDocumentServiceImpl extends ServiceImpl<RagDocumentMapper, RagDo
         this.updateById(update);
     }
 
-    /**
-     * 构建 Qdrant HTTP Query API 地址。
-     */
-    private String qdrantQueryUrl() {
-        RagConfig.QdrantProperties qdrant = ragConfig.getQdrant();
-        String host = qdrant.getHost();
-        String baseUrl = host.startsWith("http://") || host.startsWith("https://") ? host : "http://" + host;
-        return baseUrl + ":" + qdrant.getRestPort()
-                + "/collections/" + qdrant.getCollectionName() + "/points/query";
-    }
-
-    /**
-     * 将 Qdrant HTTP 搜索响应转换为前端展示对象列表。
-     */
-    @SuppressWarnings("unchecked")
-    private List<RagSearchMatchVO> toSearchMatchVOList(Map<?, ?> response) {
-        if (response == null || !(response.get("result") instanceof Map<?, ?> result)
-                || !(result.get("points") instanceof List<?> results)) {
-            return List.of();
-        }
-
-        List<RagSearchMatchVO> matches = new ArrayList<>(results.size());
-        for (Object item : results) {
-            if (!(item instanceof Map<?, ?> point)) {
-                continue;
-            }
-            Map<String, Object> payload = point.get("payload") instanceof Map<?, ?> payloadMap
-                    ? (Map<String, Object>) payloadMap
-                    : Map.of();
-
-            RagSearchMatchVO vo = new RagSearchMatchVO();
-            vo.setEmbeddingId(String.valueOf(point.get("id")));
-            vo.setScore(toDouble(point.get("score")));
-            vo.setText(toStringValue(payload.get("text_segment")));
-            vo.setDocumentId(toLong(payload.get("documentId")));
-            vo.setFileName(toStringValue(payload.get("fileName")));
-            vo.setChunkIndex(toInteger(payload.get("chunkIndex")));
-            matches.add(vo);
-        }
-        return matches;
-    }
-
-    /**
-     * 将 Qdrant payload 中的数值转换为 Long。
-     */
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String string && StrUtil.isNotBlank(string)) {
-            return Long.parseLong(string);
-        }
-        return null;
-    }
-
-    /**
-     * 将 Qdrant payload 中的数值转换为 Integer。
-     */
-    private Integer toInteger(Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        if (value instanceof String string && StrUtil.isNotBlank(string)) {
-            return Integer.parseInt(string);
-        }
-        return null;
-    }
-
-    /**
-     * 将 Qdrant 返回的分数转换为 Double。
-     */
-    private Double toDouble(Object value) {
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        if (value instanceof String string && StrUtil.isNotBlank(string)) {
-            return Double.parseDouble(string);
-        }
-        return 0D;
-    }
-
-    /**
-     * 将 Qdrant payload 中的文本值转换为字符串。
-     */
-    private String toStringValue(Object value) {
-        return value == null ? null : String.valueOf(value);
-    }
-
-    /**
-     * 将 LangChain4j 的召回结果转换为前端展示对象。
-     */
-    private RagSearchMatchVO toSearchMatchVO(EmbeddingMatch<TextSegment> match) {
-        TextSegment segment = match.embedded();
-        Metadata metadata = segment.metadata();
-
+    /** 映射：将共用检索器的候选转换为管理端现有响应字段。 */
+    private RagSearchMatchVO toSearchMatchVO(RagSource source) {
         RagSearchMatchVO vo = new RagSearchMatchVO();
-        vo.setEmbeddingId(match.embeddingId());
-        vo.setScore(match.score());
-        vo.setText(segment.text());
-        vo.setDocumentId(metadata.getLong("documentId"));
-        vo.setFileName(metadata.getString("fileName"));
-        vo.setChunkIndex(metadata.getInteger("chunkIndex"));
+        vo.setEmbeddingId(source.embeddingId());
+        vo.setScore(source.score());
+        vo.setText(source.content());
+        vo.setDocumentId(source.documentId());
+        vo.setFileName(source.documentTitle());
+        vo.setChunkIndex(source.chunkIndex());
         return vo;
     }
 

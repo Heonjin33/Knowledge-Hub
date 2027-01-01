@@ -184,9 +184,14 @@ RAG 知识库为 AI 助教提供后端增强能力。
 ```text
 knowledge-hub
 ├── Docs/                                  # 项目文档
-│   └── AI助教智能辅导模块/
-│   └── 班级模块/
-│   └── 用户模块/
+│   ├── README.md                          # 模块索引
+│   ├── AI Harness模块/
+│   ├── AI助教智能辅导模块/
+│   ├── RAG知识库模块/
+│   ├── 动态广场模块/
+│   ├── 班级模块/
+│   ├── 用户模块/
+│   └── assets/                            # 文档配图
 ├── Knowledge-Hub-frontend/                # Vue 前端
 │   ├── src/api/                           # 前端接口封装
 │   ├── src/components/layout/             # 主布局
@@ -196,7 +201,7 @@ knowledge-hub
 │   └── src/views/                         # 页面
 ├── sql/                                   # 建表脚本
 ├── src/main/java/org/example/knowledgehub/
-│   ├── ai/                                # AI 助教与 RAG 融合
+│   ├── ai/                                # AI Harness、业务场景与知识库
 │   ├── annotation/                        # 权限注解
 │   ├── aop/                               # 权限拦截
 │   ├── config/                            # Spring 配置
@@ -210,6 +215,8 @@ knowledge-hub
     ├── application.yml                    # 应用配置
     └── prompt/                            # AI 提示词
 ```
+
+[项目文档索引](Docs/README.md) · [AI Harness 维护指南](Docs/AI%20Harness模块/AI%20Harness%20维护指南.md)
 
 ## 快速启动
 
