@@ -7,12 +7,22 @@ export interface ArticleQuestion {
   selectedText?: string
 }
 
+interface ArticleQuestionRequest extends ArticleQuestion {
+  turnId: string
+  articleConversationId?: string
+}
+
+interface ArticleStreamHandlers {
+  onSession: (conversationId: string) => void
+  onChunk: (chunk: string) => void
+}
+
 const GENERATION_ERROR = '文章助手暂时无法完成回答，请重试'
 
 export async function askArticleAssistant(
   postId: string,
-  input: ArticleQuestion,
-  onChunk: (chunk: string) => void,
+  input: ArticleQuestionRequest,
+  handlers: ArticleStreamHandlers,
   signal: AbortSignal
 ) {
   const response = await fetch(`/api/community/posts/${encodeURIComponent(postId)}/assistant/stream`, {
@@ -44,8 +54,13 @@ export async function askArticleAssistant(
       const error = JSON.parse(data) as Pick<ApiResponse, 'code' | 'message'>
       throw new ApiError(error.code, error.message || GENERATION_ERROR)
     }
+    if (name === 'session') {
+      const payload = JSON.parse(data) as { articleConversationId?: unknown }
+      if (typeof payload.articleConversationId === 'string') handlers.onSession(payload.articleConversationId)
+      return
+    }
     const payload = JSON.parse(data) as { d?: unknown }
-    if (typeof payload.d === 'string') onChunk(payload.d)
+    if (typeof payload.d === 'string') handlers.onChunk(payload.d)
   })
   if (!completed) throw new Error('回答连接已中断，请重试')
 }

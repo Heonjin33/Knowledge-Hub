@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import org.example.knowledgehub.model.entity.CommunityPost;
+import org.example.knowledgehub.model.entity.CommunityPostFormat;
 
 import java.util.List;
 
@@ -24,6 +25,10 @@ public interface CommunityPostMapper extends BaseMapper<CommunityPost> {
             WHERE id = #{postId} AND is_delete = 0
             """)
     CommunityPost selectAssistantSource(@Param("postId") long postId);
+
+    /** 查询：在文章会话续问时读取仍可见帖子的格式。 */
+    @Select("SELECT content_format FROM community_post WHERE id = #{postId} AND is_delete = 0")
+    CommunityPostFormat selectAssistantFormat(@Param("postId") long postId);
 
     /**
      * 在编辑和互动事务中锁定可见帖子，与删帖操作按同一行锁协调。

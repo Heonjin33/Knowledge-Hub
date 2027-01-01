@@ -17,6 +17,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 interface AssistantTurn {
+  id: string
   input: ArticleQuestion
   answer: string
   status: 'streaming' | 'done' | 'stopped' | 'error'
@@ -37,6 +38,7 @@ const question = ref('')
 const quote = ref('')
 const validation = ref('')
 const turns = ref<AssistantTurn[]>([])
+const conversationId = ref<string>()
 const active = shallowRef<{ controller: AbortController; turn: AssistantTurn }>()
 const quoteTooLong = computed(() => Array.from(quote.value).length > SELECTION_LIMIT)
 let frame = 0
@@ -120,6 +122,15 @@ function closeAssistant() {
   open.value = false
 }
 
+function createTurnId() {
+  // getRandomValues also works for an HTTP development server on the local network.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
 function submit(value: string) {
   if (active.value) return
   validation.value = ''
@@ -131,9 +142,21 @@ function submit(value: string) {
   if (quoteTooLong.value) return
 
   const input: ArticleQuestion = { question: text, ...(quote.value && { selectedText: quote.value }) }
-  const turn = reactive<AssistantTurn>({ input, answer: '', status: 'streaming' })
+  const turn = reactive<AssistantTurn>({ id: createTurnId(), input, answer: '', status: 'streaming' })
   question.value = ''
+  quote.value = ''
   turns.value.push(turn)
+  void generate(turn)
+}
+
+function retry(turn: AssistantTurn) {
+  if (active.value) return
+  const position = turns.value.indexOf(turn)
+  if (position !== turns.value.length - 1) {
+    // A retried question follows the completed turns that the model now remembers.
+    turns.value.splice(position, 1)
+    turns.value.push(turn)
+  }
   void generate(turn)
 }
 
@@ -153,20 +176,34 @@ async function generate(turn: AssistantTurn) {
   turn.status = 'streaming'
   void scrollToLatest()
   try {
-    await askArticleAssistant(props.postId, turn.input, chunk => {
-      if (controller.signal.aborted) return
-      const region = scrollRegion.value
-      const nearBottom = !region || region.scrollHeight - region.scrollTop - region.clientHeight < 48
-      turn.answer += chunk
-      if (nearBottom) void scrollToLatest()
+    await askArticleAssistant(props.postId, {
+      ...turn.input,
+      turnId: turn.id,
+      articleConversationId: conversationId.value
+    }, {
+      onSession: id => {
+        if (!controller.signal.aborted) conversationId.value = id
+      },
+      onChunk: chunk => {
+        if (controller.signal.aborted) return
+        const region = scrollRegion.value
+        const nearBottom = !region || region.scrollHeight - region.scrollTop - region.clientHeight < 48
+        turn.answer += chunk
+        if (nearBottom) void scrollToLatest()
+      }
     }, controller.signal)
     if (!controller.signal.aborted) turn.status = 'done'
   } catch (error) {
     if (controller.signal.aborted) return
     turn.status = 'error'
     turn.needsLogin = error instanceof ApiError && error.code === 40100
-    turn.error = turn.needsLogin ? '登录已失效，请重新登录' :
-      error instanceof Error ? error.message : '回答失败，请重试'
+    if (error instanceof ApiError && error.code === 40430) {
+      conversationId.value = undefined
+      turn.error = '文章会话已过期，重试将开启新会话'
+    } else {
+      turn.error = turn.needsLogin ? '登录已失效，请重新登录' :
+        error instanceof Error ? error.message : '回答失败，请重试'
+    }
   } finally {
     if (active.value?.controller === controller) active.value = undefined
   }
@@ -243,18 +280,17 @@ function handleQuestionKey(event: KeyboardEvent) {
         <ArticleAssistantOrb class="assistant-welcome-orb" />
         <p>可以直接询问整篇文章，也可以在正文中划词提问。</p>
       </div>
-      <div v-for="(turn, index) in turns" :key="index" class="assistant-turn">
+      <div v-for="turn in turns" :key="turn.id" class="assistant-turn">
         <div class="assistant-question">
           <blockquote v-if="turn.input.selectedText" class="assistant-quote">{{ turn.input.selectedText }}</blockquote>
           <p>{{ turn.input.question }}</p>
         </div>
         <MarkdownContent v-if="turn.answer" :html="renderCommunityMarkdown(turn.answer).html" />
         <p v-if="turn.status === 'streaming' && !turn.answer" class="assistant-status" role="status">正在生成回答…</p>
-        <p v-else-if="turn.status === 'stopped'" class="assistant-status" role="status">已停止生成</p>
-        <div v-else-if="turn.status === 'error'" class="assistant-status">
-          <p role="alert">{{ turn.error }}</p>
+        <div v-else-if="turn.status === 'error' || turn.status === 'stopped'" class="assistant-status">
+          <p :role="turn.status === 'error' ? 'alert' : 'status'">{{ turn.error || '已停止生成' }}</p>
           <a-button v-if="turn.needsLogin" size="small" @click="signIn">重新登录</a-button>
-          <a-button v-else size="small" :disabled="!!active" @click="generate(turn)">重试</a-button>
+          <a-button v-else size="small" :disabled="!!active" @click="retry(turn)">重试</a-button>
         </div>
       </div>
     </div>
