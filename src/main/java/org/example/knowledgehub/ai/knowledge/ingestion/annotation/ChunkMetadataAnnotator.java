@@ -157,7 +157,7 @@ public class ChunkMetadataAnnotator {
      */
     private ChunkMetadata callLlm(String content) {
         String prompt = String.format(ANNOTATION_PROMPT_TEMPLATE, maxSummaryLength, minKeywords, content);
-        String response = harness.complete(new AiRequest(null, List.of(), prompt)).text();
+        String response = harness.complete(new AiRequest(null, prompt)).text();
         return parseJsonResponse(response);
     }
 

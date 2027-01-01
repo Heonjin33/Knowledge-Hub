@@ -5,7 +5,7 @@ import org.example.knowledgehub.ai.application.PromptResources;
 import org.example.knowledgehub.ai.application.article.ArticleAssistantMemory.Session;
 import org.example.knowledgehub.ai.application.article.ArticleAssistantMemory.Turn;
 import org.example.knowledgehub.ai.harness.AiHarness;
-import org.example.knowledgehub.ai.harness.api.AiMessage;
+import org.example.knowledgehub.ai.harness.api.AiContextOverflowException;
 import org.example.knowledgehub.ai.harness.api.AiRequest;
 import org.example.knowledgehub.ai.harness.api.AiStreamEvent;
 import org.example.knowledgehub.exception.BusinessException;
@@ -17,12 +17,7 @@ import org.example.knowledgehub.model.entity.CommunityPostFormat;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -31,27 +26,23 @@ import java.util.regex.Pattern;
 public class ArticleAssistantService {
 
     private static final Pattern EDGE_WHITESPACE = Pattern.compile("(?U)^[\\s\\uFEFF]+|[\\s\\uFEFF]+$");
-    private static final int MESSAGE_OVERHEAD = 256;
     private static final String SYSTEM_PROMPT = PromptResources.read("prompt/article/system.txt");
 
     private final CommunityPostMapper posts;
     private final AiHarness harness;
     private final ArticleAssistantMemory memory;
     private final int contextWindowTokens;
-    private final int maxOutputTokens;
 
     public record Reply(String conversationId, Flux<String> chunks) {}
 
     /** 配置：接入帖子、文章会话存储和共用的模型执行入口。 */
     public ArticleAssistantService(CommunityPostMapper posts, AiHarness harness,
                                    ArticleAssistantMemory memory,
-                                   @Value("${community.article-assistant.context-window-tokens}") int contextWindowTokens,
-                                   @Value("${langchain4j.open-ai.streaming-chat-model.max-tokens:8192}") int maxOutputTokens) {
+                                   @Value("${community.article-assistant.context-window-tokens}") int contextWindowTokens) {
         this.posts = posts;
         this.harness = harness;
         this.memory = memory;
         this.contextWindowTokens = contextWindowTokens;
-        this.maxOutputTokens = maxOutputTokens;
     }
 
     /** 回答：在登录用户的文章会话内生成或回放本轮答案。 */
@@ -83,13 +74,15 @@ public class ArticleAssistantService {
                 "article", Map.of("title", session.snapshot().title(), "content", session.snapshot().content()),
                 "question", question,
                 "selectedText", selectedText));
-        // 按 UTF-8 字节保守估算输入，以完整正文和本轮输入为先，再给历史分配剩余额度。
-        long remaining = (long) contextWindowTokens - maxOutputTokens - MESSAGE_OVERHEAD
-                - inputSize(SYSTEM_PROMPT) - inputSize(modelMessage);
-        ThrowUtils.throwIf(remaining < 0,
-                ErrorCode.OPERATION_ERROR, "完整文章与问题超过模型的输入容量，暂时无法回答");
-        List<Turn> history = recentHistory(session.snapshot().turns(), remaining);
-        return new Reply(sessionId, generate(session, history, requestTurnId, userMessage, modelMessage));
+        var request = new AiRequest(SYSTEM_PROMPT, modelMessage, null,
+                memory.conversation(session, requestTurnId, userMessage), contextWindowTokens);
+        try {
+            // Harness 负责预算分配和完整记忆提交，Controller 继续负责 SSE 结束事件。
+            return new Reply(sessionId, harness.stream(request)
+                    .ofType(AiStreamEvent.Delta.class).map(AiStreamEvent.Delta::text));
+        } catch (AiContextOverflowException error) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "完整文章与问题超过模型的输入容量，暂时无法回答");
+        }
     }
 
     /** 校验：读取本用户的文章会话，并在每轮检查帖子仍可阅读。 */
@@ -108,40 +101,6 @@ public class ArticleAssistantService {
         return memory.create(key, post.getTitle(), post.getContent());
     }
 
-    /** 筛选：按模型剩余容量从最新往前保留完整的问答对。 */
-    private List<Turn> recentHistory(List<Turn> turns, long remaining) {
-        int first = turns.size();
-        // 从最新一轮开始扣减预算，超限时只移除更早的问答，不拆开问题和回答。
-        while (first > 0) {
-            Turn turn = turns.get(first - 1);
-            remaining -= inputSize(turn.userMessage()) + inputSize(turn.answer()) + 32;
-            if (remaining < 0) break;
-            first--;
-        }
-        return turns.subList(first, turns.size());
-    }
-
-    /** 生成：使用已裁剪的文章历史流式回答，并在成功结束后提交整轮。 */
-    private Flux<String> generate(Session session, List<Turn> history, String turnId,
-                                  String userMessage, String modelMessage) {
-        // 文章快照只加在本轮输入中，历史仍保留紧凑的问答对。
-        List<AiMessage> messages = new ArrayList<>(history.size() * 2);
-        for (Turn turn : history) {
-            messages.add(new AiMessage(AiMessage.Role.USER, turn.userMessage()));
-            messages.add(new AiMessage(AiMessage.Role.ASSISTANT, turn.answer()));
-        }
-        return harness.stream(new AiRequest(SYSTEM_PROMPT, messages, modelMessage))
-                .concatMap(event -> switch (event) {
-                    case AiStreamEvent.Delta delta -> Mono.just(delta.text());
-                    case AiStreamEvent.Completed completed -> Mono.<String>fromRunnable(() -> {
-                        // 只提交完整的非空回答，写入成功后才允许控制器发送 done。
-                        String text = completed.result().text();
-                        ThrowUtils.throwIf(text.isBlank(), ErrorCode.SYSTEM_ERROR, "文章助手没有生成回答，请重试");
-                        memory.commit(session, new Turn(turnId, userMessage, text));
-                    }).subscribeOn(Schedulers.boundedElastic());
-                });
-    }
-
     /** 校验：仅允许对仍可见的 Markdown 帖子使用文章助手。 */
     private void requireArticle(CommunityPostFormat format) {
         ThrowUtils.throwIf(format == null, ErrorCode.NOT_FOUND_ERROR, "帖子已删除或不存在");
@@ -158,11 +117,6 @@ public class ArticleAssistantService {
             // 统一将格式错误返回给客户端。
         }
         throw new BusinessException(ErrorCode.PARAMS_ERROR, field + " 必须是有效的 UUID");
-    }
-
-    /** 估算：以 UTF-8 字节数为模型文本预留保守输入额度。 */
-    private int inputSize(String text) {
-        return text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     /** 清理：去掉用户输入首尾空白并将缺省选区归一为空字符串。 */

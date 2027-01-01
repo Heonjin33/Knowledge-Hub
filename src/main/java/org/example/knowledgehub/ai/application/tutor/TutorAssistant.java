@@ -3,6 +3,7 @@ package org.example.knowledgehub.ai.application.tutor;
 import cn.hutool.json.JSONUtil;
 import org.example.knowledgehub.ai.application.PromptResources;
 import org.example.knowledgehub.ai.harness.AiHarness;
+import org.example.knowledgehub.ai.harness.adapter.langchain4j.RedisConversationMemory;
 import org.example.knowledgehub.ai.harness.api.AiRequest;
 import org.example.knowledgehub.ai.harness.api.AiResult;
 import org.example.knowledgehub.ai.harness.api.AiStreamEvent;
@@ -20,7 +21,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Service
@@ -31,14 +31,15 @@ public class TutorAssistant {
     private static final String RAG_PROMPT = PromptResources.read("prompt/tutor/rag-context.txt");
     private static final String NO_RESULTS = PromptResources.read("prompt/tutor/rag-no-results.txt");
     private static final String LEGACY_TITLE_MEMORY_ID = "default";
+    private static final int MEMORY_MESSAGES = 20;
 
     private final AiHarness harness;
-    private final TutorChatMemory memory;
+    private final RedisConversationMemory memory;
     private final ChatMessageService messages;
     private final RagOptions chatRag;
 
     /** 配置：为助教答疑接入现有知识库并沿用召回阈值和提示词。 */
-    public TutorAssistant(AiHarness harness, TutorChatMemory memory, ChatMessageService messages,
+    public TutorAssistant(AiHarness harness, RedisConversationMemory memory, ChatMessageService messages,
                           KnowledgeRetriever retriever) {
         this.harness = harness;
         this.memory = memory;
@@ -50,17 +51,16 @@ public class TutorAssistant {
     /** 回答：为已通过权限校验的会话流式答疑并保存本轮回答与引用。 */
     public Flux<String> answer(String question, Long conversationId, Long userId) {
         return Flux.defer(() -> {
-            // 每轮单独打开兼容记忆，把知识引用交由同一条生成流返回。
-            var turn = memory.open(conversationId);
-            var request = new AiRequest(CHAT_PROMPT, List.of(), question, chatRag, turn);
-            return harness.stream(request)
+            // 由 Harness 准备上下文、管理模型记忆，并把本轮引用交还给业务存储。
+            var turn = memory.open(conversationId, MEMORY_MESSAGES);
+            var request = new AiRequest(CHAT_PROMPT, question, chatRag, turn, null);
+            return Flux.defer(() -> harness.stream(request))
                     .onErrorResume(error -> saveError(conversationId, userId, error))
                     .concatMap(event -> switch (event) {
                         case AiStreamEvent.Delta delta -> Mono.just(delta.text());
-                        case AiStreamEvent.Completed completed -> Mono.<String>fromRunnable(() -> {
-                            turn.appendAnswer(completed.result().text());
-                            saveAnswer(conversationId, userId, completed.result());
-                        }).subscribeOn(Schedulers.boundedElastic());
+                        case AiStreamEvent.Completed completed -> Mono.<String>fromRunnable(
+                                () -> saveAnswer(conversationId, userId, completed.result()))
+                                .subscribeOn(Schedulers.boundedElastic());
                     });
         });
     }
@@ -68,9 +68,8 @@ public class TutorAssistant {
     /** 命名：使用既有的标题提示和记忆生成标题，并记录本次调用用量。 */
     public TitleResult title(String question) {
         // 保留原 AI Services 在没有显式记忆 ID 时选用的旧 Redis 键。
-        var turn = memory.open(LEGACY_TITLE_MEMORY_ID);
-        AiResult result = harness.complete(new AiRequest(TITLE_PROMPT, List.of(), question, null, turn));
-        turn.appendAnswer(result.text());
+        var turn = memory.open(LEGACY_TITLE_MEMORY_ID, MEMORY_MESSAGES);
+        AiResult result = harness.complete(new AiRequest(TITLE_PROMPT, question, null, turn, null));
         return new TitleResult(result.text(), result.totalTokens() == null ? 0L : result.totalTokens());
     }
 

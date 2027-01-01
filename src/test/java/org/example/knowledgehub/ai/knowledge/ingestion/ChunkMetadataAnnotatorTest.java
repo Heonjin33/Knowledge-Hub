@@ -8,6 +8,7 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import org.example.knowledgehub.ai.harness.AiHarness;
 import org.example.knowledgehub.ai.harness.adapter.langchain4j.LangChain4jExecutor;
 import org.example.knowledgehub.ai.harness.capability.rag.RagCapability;
+import org.example.knowledgehub.ai.harness.context.AiContextManager;
 import org.example.knowledgehub.ai.knowledge.ingestion.annotation.ChunkMetadataAnnotator;
 import org.example.knowledgehub.ai.knowledge.ingestion.model.SemanticChunk;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +27,8 @@ import static org.mockito.Mockito.when;
 class ChunkMetadataAnnotatorTest {
 
     private final ChatModel model = mock(ChatModel.class);
-    private final AiHarness harness = new AiHarness(new LangChain4jExecutor(() -> model, () -> null), new RagCapability());
+    private final AiHarness harness = new AiHarness(new LangChain4jExecutor(() -> model, () -> null),
+            new AiContextManager(new RagCapability(), 1_000_000, 8_192, 8_192));
     private final ChunkMetadataAnnotator annotator = new ChunkMetadataAnnotator(harness);
 
     /** 设置：在不启动 Spring 容器时使用现有标注默认值。 */

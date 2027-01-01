@@ -78,9 +78,13 @@ rag:
     max-summary-length: 100
     min-keywords: 3
 
+ai:
+  harness:
+    context-window-tokens: ${AI_CONTEXT_WINDOW_TOKENS:1000000}
+
 community:
   article-assistant:
-    context-window-tokens: ${ARTICLE_ASSISTANT_CONTEXT_WINDOW_TOKENS:1000000}
+    context-window-tokens: ${ARTICLE_ASSISTANT_CONTEXT_WINDOW_TOKENS:${ai.harness.context-window-tokens}}
 
 # Langchain4j ChatModel 配置（prototype，多并发安全）
 langchain4j:

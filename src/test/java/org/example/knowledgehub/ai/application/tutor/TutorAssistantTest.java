@@ -12,9 +12,11 @@ import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.output.TokenUsage;
 import org.example.knowledgehub.ai.harness.AiHarness;
 import org.example.knowledgehub.ai.harness.adapter.langchain4j.LangChain4jExecutor;
+import org.example.knowledgehub.ai.harness.adapter.langchain4j.RedisConversationMemory;
 import org.example.knowledgehub.ai.harness.capability.rag.KnowledgeRetriever;
 import org.example.knowledgehub.ai.harness.capability.rag.RagCapability;
 import org.example.knowledgehub.ai.harness.capability.rag.RagSource;
+import org.example.knowledgehub.ai.harness.context.AiContextManager;
 import org.example.knowledgehub.service.ChatMessageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,9 +52,7 @@ class TutorAssistantTest {
     private final ChatMessageService messages = mock(ChatMessageService.class);
     private final KnowledgeRetriever retriever = mock(KnowledgeRetriever.class);
     private final ConcurrentHashMap<Object, List<ChatMessage>> history = new ConcurrentHashMap<>();
-    private final TutorAssistant tutor = new TutorAssistant(
-            new AiHarness(new LangChain4jExecutor(() -> chat, () -> streaming), new RagCapability()),
-            new TutorChatMemory(redis), messages, retriever);
+    private final TutorAssistant tutor = tutorWithWindow(1_000_000);
 
     /** 装配：用进程内记忆模拟助教正在使用的 Redis 存储接口。 */
     @BeforeEach
@@ -119,6 +119,23 @@ class TutorAssistantTest {
         assertThat(history.get(21L).getLast()).isEqualTo(AiMessage.from("回答"));
     }
 
+    /** 验证：助教通过 Harness 按容量裁剪模型历史，保留旧 Redis 问答。 */
+    @Test
+    void trimsTheModelHistoryWithoutRemovingStoredLegacyTurns() {
+        var older = UserMessage.from("旧问题".repeat(5_000));
+        history.put(21L, List.of(older, AiMessage.from("旧回答"), UserMessage.from("近期问题"), AiMessage.from("近期回答")));
+        when(retriever.retrieve("当前问题", 5, 0.65)).thenThrow(new IllegalStateException("Qdrant unavailable"));
+        useStreamingAnswer();
+
+        tutorWithWindow(30_000).answer("当前问题", 21L, 1L).collectList().block(TIMEOUT);
+
+        var request = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(streaming).chat(request.capture(), any(StreamingChatResponseHandler.class));
+        assertThat(request.getValue().messages()).hasSize(4)
+                .contains(UserMessage.from("近期问题"), AiMessage.from("近期回答"), UserMessage.from("当前问题"));
+        assertThat(history.get(21L)).contains(older, AiMessage.from("旧回答"));
+    }
+
     /** 验证：标题使用本次响应的 Token 用量，并沿用原来的模型记忆。 */
     @Test
     void keepsTitleUsagePerCallAndUsesExistingMemory() {
@@ -159,6 +176,13 @@ class TutorAssistantTest {
         // 生成前已保存增强后的问题，失败时不追加任何半截回答。
         var last = (UserMessage) history.get(11L).getLast();
         assertThat(last.singleText()).startsWith("问题").contains("没有可用的补充信息");
+    }
+
+    /** 装配：用指定上下文容量构造使用同一记忆适配器的助教。 */
+    private TutorAssistant tutorWithWindow(int window) {
+        var context = new AiContextManager(new RagCapability(), window, 8_192, 8_192);
+        var harness = new AiHarness(new LangChain4jExecutor(() -> chat, () -> streaming), context);
+        return new TutorAssistant(harness, new RedisConversationMemory(redis), messages, retriever);
     }
 
     /** 模拟：让流式模型返回固定回答及完成信号。 */

@@ -7,10 +7,9 @@
 ```text
 tutor/
 ├── TutorAssistant.java  # 选择提示词和 RAG 参数，调用 Harness，保存回答、引用与失败消息
-├── TutorChatMemory.java  # 沿用 Redis 模型记忆和二十条消息窗口，转换历史消息角色
 └── README.md  # 当前目录说明
 ```
 
-助教的 RAG 引用来自同一轮生成结果，随回答写入 MySQL。Redis 模型记忆沿用 `chat-memory:` 键与已有消息格式，标题沿用历史的 `default` 记忆 ID。
+助教的 RAG 引用来自同一轮生成结果，随回答写入 MySQL。Harness 通过 Redis 记忆适配器读取最近二十条存储窗口内的消息，再按共享上下文规则裁剪。记忆沿用 `chat-memory:` 键与已有消息格式，标题沿用历史的 `default` 记忆 ID。
 
 [AI 应用层](../README.md)

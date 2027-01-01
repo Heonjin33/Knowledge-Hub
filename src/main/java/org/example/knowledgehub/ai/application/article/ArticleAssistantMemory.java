@@ -3,6 +3,8 @@ package org.example.knowledgehub.ai.application.article;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.example.knowledgehub.ai.harness.api.AiConversationMemory;
+import org.example.knowledgehub.ai.harness.api.AiMessage;
 import org.example.knowledgehub.exception.ErrorCode;
 import org.example.knowledgehub.exception.ThrowUtils;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Repository
 @RequiredArgsConstructor
@@ -33,6 +36,27 @@ public class ArticleAssistantMemory {
     public record Snapshot(String title, String content, List<Turn> turns) {}
 
     public record Session(String key, String savedValue, Snapshot snapshot) {}
+
+    /** 绑定：将文章快照中的问答和本轮提交操作接到 Harness 记忆接口。 */
+    AiConversationMemory conversation(Session session, String turnId, String userMessage) {
+        return new AiConversationMemory() {
+            /** 读取：将完整历史问答映射为按时间排序的角色消息。 */
+            @Override
+            public List<AiMessage> history() {
+                // 持久化的问答只包含问题和选区，本轮正文由应用单独提供。
+                return session.snapshot().turns().stream().flatMap(turn -> Stream.of(
+                        new AiMessage(AiMessage.Role.USER, turn.userMessage()),
+                        new AiMessage(AiMessage.Role.ASSISTANT, turn.answer()))).toList();
+            }
+
+            /** 提交：在模型给出非空完整回答后原子保存本轮问答。 */
+            @Override
+            public void recordAnswer(String answer) {
+                ThrowUtils.throwIf(answer.isBlank(), ErrorCode.SYSTEM_ERROR, "文章助手没有生成回答，请重试");
+                commit(session, new Turn(turnId, userMessage, answer));
+            }
+        };
+    }
 
     /** 定位：按登录用户、文章和会话区分文章助手的 Redis 键。 */
     public String key(long userId, long postId, String conversationId) {

@@ -12,11 +12,13 @@ import dev.langchain4j.model.chat.response.PartialResponse;
 import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.chat.response.StreamingHandle;
+import org.example.knowledgehub.ai.application.PromptResources;
 import org.example.knowledgehub.ai.application.article.ArticleAssistantMemory;
 import org.example.knowledgehub.ai.application.article.ArticleAssistantService;
 import org.example.knowledgehub.ai.harness.AiHarness;
 import org.example.knowledgehub.ai.harness.adapter.langchain4j.LangChain4jExecutor;
 import org.example.knowledgehub.ai.harness.capability.rag.RagCapability;
+import org.example.knowledgehub.ai.harness.context.AiContextManager;
 import org.example.knowledgehub.controller.ArticleAssistantController;
 import org.example.knowledgehub.exception.BusinessException;
 import org.example.knowledgehub.exception.ErrorCode;
@@ -42,6 +44,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -211,7 +215,13 @@ class ArticleAssistantApiTest {
             return null;
         }).when(model).chat(any(ChatRequest.class), any(StreamingChatResponseHandler.class));
         var cancelled = service.answer(1L, 42L, FIRST_ID, UUID.randomUUID().toString(), "取消的问题", null);
-        cancelled.chunks().subscribe().dispose();
+        var received = new CountDownLatch(1);
+        var subscription = cancelled.chunks().subscribe(chunk -> received.countDown());
+        try {
+            assertThat(received.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            subscription.dispose();
+        }
         verify(handle).cancel();
 
         // 同一会话继续提问时，模型只收到系统提示和当前问题。
@@ -243,11 +253,39 @@ class ArticleAssistantApiTest {
                 .isEqualTo(MARKDOWN);
     }
 
+    /** 验证：Harness 裁剪文章历史时保留完整正文，并保留被裁剪轮次的回放能力。 */
+    @Test
+    void fitsRecentArticleTurnsWithinTheSharedBudgetWithoutChangingReplay() throws Exception {
+        int promptBytes = PromptResources.read("prompt/article/system.txt").getBytes(StandardCharsets.UTF_8).length;
+        createMvc(8_192 + 256 + promptBytes + 1_050);
+        when(posts.selectAssistantSource(42L)).thenReturn(article(CommunityPostFormat.MARKDOWN));
+        when(posts.selectAssistantFormat(42L)).thenReturn(CommunityPostFormat.MARKDOWN);
+        respond(false);
+        String first = question("旧".repeat(220), FIRST_ID, null);
+        String recent = "近".repeat(130);
+
+        readStream(first);
+        readStream(question(recent, UUID.randomUUID().toString(), FIRST_ID));
+        readStream(question("继续解释", UUID.randomUUID().toString(), FIRST_ID));
+
+        // 第三轮预算只能放下最近的完整问答，第一轮仍可以从会话存储中回放。
+        var capture = ArgumentCaptor.forClass(ChatRequest.class);
+        verify(model, times(3)).chat(capture.capture(), any(StreamingChatResponseHandler.class));
+        var messages = capture.getValue().messages();
+        assertThat(messages).hasSize(4);
+        assertThat(json.readTree(((UserMessage) messages.get(1)).singleText()).path("question").asText()).isEqualTo(recent);
+        assertThat(messages.get(2)).isEqualTo(AiMessage.from("这里表示 专门划定"));
+        assertThat(json.readTree(((UserMessage) messages.getLast()).singleText()).path("article").path("content").asText())
+                .isEqualTo(MARKDOWN);
+        assertThat(readStream(first)).contains("event:done");
+        verify(model, times(3)).chat(any(ChatRequest.class), any(StreamingChatResponseHandler.class));
+    }
+
     /** 装配：用进程内 Redis 模拟器和流式模型替身组装文章问答接口。 */
     private void createMvc(int contextWindowTokens) {
-        var harness = new AiHarness(new LangChain4jExecutor(() -> null, () -> model), new RagCapability());
-        service = new ArticleAssistantService(posts, harness, new ArticleAssistantMemory(mockRedis(), json),
-                contextWindowTokens, 8_192);
+        var context = new AiContextManager(new RagCapability(), 1_000_000, 8_192, 8_192);
+        var harness = new AiHarness(new LangChain4jExecutor(() -> null, () -> model), context);
+        service = new ArticleAssistantService(posts, harness, new ArticleAssistantMemory(mockRedis(), json), contextWindowTokens);
         mvc = MockMvcBuilders.standaloneSetup(new ArticleAssistantController(users, service)).build();
     }
 
